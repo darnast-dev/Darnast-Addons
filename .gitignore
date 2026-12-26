@@ -1,0 +1,14 @@
+# Local player data, artwork and release archives
+WTF/
+SavedVariables/
+Darnast_BPTData/
+*.tga
+*.zip
+*.log
+*.bak
+.env
+.env.*
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

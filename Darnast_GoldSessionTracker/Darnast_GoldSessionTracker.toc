@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Gold Session Tracker
+## Category: Darnast addons
+## IconTexture: Interface\AddOns\Darnast_GoldSessionTracker\Icon.tga
+## X-Category: Darnast addons
+## Author: Darnast
+## Version: 1.0.1
+## Notes: Start and end sessions by hand. Keep a per-character wallet journal. /gst
+## SavedVariablesPerCharacter: DarnastGoldSessionTrackerDB
+
+Journal.lua
+Minimap.lua
+Window.lua
+Main.lua

@@ -1,0 +1,968 @@
+local _,P=...
+local D=DarnastAddons
+local panel,tip,launcher,settings,hovered,lastSeen
+local frame=CreateFrame("Frame")
+local series
+local amber="|cffffce68"
+local ice="|cff65d4ff"
+local function gold(f,x,y,w,s) return D.text(f,x,y,w,s,"GameFontNormal") end
+local function small(f,x,y,w,s,right)
+    return D.text(f,x,y,w,s,"GameFontHighlightSmall",right and "RIGHT" or "LEFT")
+end
+local function muted(f,x,y,w,s,right)
+    local t=small(f,x,y,w,s,right)
+    t:SetTextColor(.72,.68,.63)
+    return t
+end
+local function icon(f,x,y,size)
+    local t=D.fill(f,x,y,size,size,1,1,1)
+    t:SetTexCoord(.06,.94,.06,.94)
+    return t
+end
+local function itemName(id)
+    if C_Item and C_Item.GetItemNameByID then return C_Item.GetItemNameByID(id) end
+    if GetItemInfo then return (GetItemInfo(id)) end
+end
+local function behind()
+    return P.lastRecorded and P.hour()>P.hour(P.lastRecorded) and D.now()%3600>=12*60
+        or P.lastRecorded and P.hour()-P.hour(P.lastRecorded)>1
+end
+local function salesUrl(id)
+    local r,h=(P.marketKey or ""):match("^(%a+)%-(%d+)$")
+    return r and ("https://auctionhouse.tk.gg/m/"..r.."-2-"..h.."/"..id) or "https://auctionhouse.tk.gg/data/"
+end
+local function hint(a)
+    if a and a.tsm then return a.note end
+    if a and a.localData then
+        if Darnast_BPTData and not P.imported and P.db.source=="auto" and P.note then return P.note end
+        if not a.latest then return "Search this item at the Auction House or run a full scan. Hours without observations stay blank." end
+        if a.now-a.latest>2 then return "Older local price. Search this item at the Auction House to refresh it." end
+        return "Local observations. One point per hour. Sales and turnover need optional imported data."
+    end
+    if behind() then return "Loaded through "..D.realmDate("%d %b %H:%M",P.lastRecorded)..". Check the recorder and /reload after sync." end
+    return P.note
+end
+-- Use the same anchors for the four prices in H and Shift. A change in
+-- the number of gold digits must not move the following values.
+local function priceFields(parent,y)
+    local fields={}
+    local widths={198,175,156,154}
+    for i,x in ipairs({24,226,405,565}) do
+        fields[i]=small(parent,x,y,widths[i],"")
+    end
+    return fields
+end
+local function showPrices(f,a,days)
+    local n,avg,lo,hi=P.stats(a,days)
+    local fields=f.prices
+    fields[1]:SetText(amber..(a.preview and "TSM preview" or "Current price").."|r  "..D.money(a.preview or a.values[a.latest]))
+    fields[2]:SetText(amber.."Average|r  "..D.money(avg))
+    fields[3]:SetText(amber.."Min|r  "..D.money(lo))
+    fields[4]:SetText(amber.."Max|r  "..D.money(hi))
+    return n
+end
+local function info(f,a)
+    f.item:SetText(itemName(a.id) or ("Item "..a.id))
+    f.icon:SetTexture((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(a.id)) or (GetItemIcon and GetItemIcon(a.id)) or 134400)
+    if f==panel and f.mode=="daily" then return end
+    local t=a.latest and a.stamp[a.latest]
+    local m=t and math.max(0,math.floor((D.now()-t)/60))
+    local age=m and (m<60 and m.."m ago" or (math.floor(m/60).."h "..(m%60).."m ago"))
+    local when=t and (D.realmDate("%d %b  %H:%M",t).."   /   "..age) or "No hourly price saved"
+    if m and m>=120 then when="|cffff9955"..when.."|r" end
+    if a.preview then when="TSM preview   /   Snapshot time unknown" end
+    f.age:SetText(when)
+    if f==tip then
+        f.credit:SetText(a.localData and (a.sourceLabel or "Local Auction House") or "Data by Umbral Market")
+        f.sync:SetText(a.tsm and (a.preview or not a.latest or a.now-a.latest>2) and "Sync TSM + /reload"
+            or not a.localData and behind() and "|cffffac66Check sync /reload|r" or "")
+    else
+        f.price:SetText(D.money(a.preview or a.values[a.latest]))
+        if a.tsm then
+            local n=a.preview and a.previewCount or (not a.preview and a.units[a.latest])
+            f.lastSales:SetText(n and ("TSM auctions   /   "..n) or "TSM auction count unavailable")
+            return
+        end
+        local h=a.lastSaleHour
+        local stamp=h and D.realmDate("%d %b %H:%M",h*3600)
+        f.lastSales:SetText(a.localData and "Local data   /   No market-wide sales" or h and ("|cffe2ab79~"..a.sold[h].." sold by "..stamp.."|r") or "|cffaca59cNo sales data|r")
+    end
+end
+local TIP_WIDTH,TIP_HEIGHT=740,246
+local function makeTip()
+    local f=D.panel(UIParent,0,0,TIP_WIDTH,TIP_HEIGHT)
+    f:SetFrameStrata("TOOLTIP")
+    f:SetClampedToScreen(true)
+    f:EnableMouse(false)
+    gold(f,14,12,168,"Better Price Tracker")
+    f.credit=muted(f,165,13,274,"")
+    f.sync=muted(f,446,13,149,"")
+    f.range=muted(f,TIP_WIDTH-107,13,92,"",true)
+    f.icon=icon(f,15,34,21)
+    f.item=D.text(f,43,38,361,"")
+    f.age=small(f,410,39,TIP_WIDTH-425,"",true)
+    f.prices=priceFields(f,62)
+    f.plot=P.chart(f,114,104,TIP_WIDTH-174,95,true)
+    return f
+end
+local function getID(link)
+    if issecretvalue and issecretvalue(link) then return end
+    if type(link)=="number" then return link end
+    if type(link)=="string" then return tonumber(link:match("item:(%d+)") or link:match("^%s*(%d+)%s*$")) end
+end
+local function cursorItem()
+    local t=GameTooltip
+    local id
+    if t and t:IsShown() then
+        if t.GetItem then
+            local ok,_,link=pcall(t.GetItem,t)
+            if ok then id=getID(link) end
+        end
+        if not id and t.GetTooltipData then
+            local ok,d=pcall(t.GetTooltipData,t)
+            if ok and d and Enum and Enum.TooltipDataType and d.type==Enum.TooltipDataType.Item then id=getID(d.id) end
+        end
+    end
+    return id
+end
+-- Everything is measured in UIParent coordinates. Fit against both
+-- rectangles before anchoring so screen clamping cannot cause a collision.
+function D.placePriceTip()
+    if not tip or not hovered then return end
+    local t=GameTooltip
+    local l,r,top,b=t:GetLeft(),t:GetRight(),t:GetTop(),t:GetBottom()
+    if not (l and r and top and b) then tip:Hide() return end
+    local ratio=t:GetEffectiveScale()/UIParent:GetEffectiveScale()
+    l,r,top,b=l*ratio,r*ratio,top*ratio,b*ratio
+    local w,h=UIParent:GetWidth(),UIParent:GetHeight()
+    local box=D.hfvBounds
+    local layout=D.trackerPlacement.layout(l,r,top,b,w,h)
+    if layout then
+        local pos=layout.price
+        if not pos then tip:Hide() return end
+        if not tip:IsShown() or pos~=tip.placement then
+            tip:ClearAllPoints()
+            tip:SetScale(pos.s)
+            tip:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",pos.x/pos.s,pos.y/pos.s)
+            tip.placement=pos
+            tip:Show()
+        end
+        return
+    end
+    if tip.placement then tip.placement,tip.l=nil,nil end
+    if tip:IsShown() and tip.l==l and tip.r==r and tip.t==top and tip.b==b and tip.w==w and tip.h==h and tip.box==box then return end
+    tip.l,tip.r,tip.t,tip.b,tip.w,tip.h,tip.box=l,r,top,b,w,h,box
+    local gap=5
+    local best,x,y=0
+    local function fit(left,right,low,high,anchor,alignRight,yt)
+        local s=math.min(1,(right-left)/TIP_WIDTH,(high-low)/TIP_HEIGHT)
+        if s<=best then return end
+        local px=math.max(left,math.min(right-TIP_WIDTH*s,anchor-(alignRight and TIP_WIDTH*s or 0)))
+        local py=math.max(low+TIP_HEIGHT*s,math.min(high,yt))
+        if box and px<box.right+gap-.01 and px+TIP_WIDTH*s>box.x-gap+.01 and py>box.bottom-gap+.01 and py-TIP_HEIGHT*s<box.y+gap-.01 then return end
+        best,x,y=s,px,py
+    end
+    fit(r+gap,w-gap,gap,h-gap,r+gap,false,top)
+    if best<.8 then
+        if box then
+            -- Prefer a full-size stack on the HFV side near a screen edge.
+            local leftSide=box.right<=l
+            local left,right=leftSide and gap or r+gap,leftSide and l-gap or w-gap
+            local anchor=leftSide and box.right or box.x
+            fit(left,right,gap,box.bottom-gap,anchor,leftSide,box.bottom-gap)
+            fit(left,right,box.y+gap,h-gap,anchor,leftSide,box.y+gap+TIP_HEIGHT)
+            fit(gap,math.min(l,box.x)-gap,gap,h-gap,box.x-gap,true,top)
+            fit(math.max(r,box.right)+gap,w-gap,gap,h-gap,box.right+gap,false,top)
+            fit(gap,w-gap,gap,math.min(b,box.bottom)-gap,r,true,b-gap)
+            fit(gap,w-gap,math.max(top,box.y)+gap,h-gap,r,true,top+gap+TIP_HEIGHT)
+            fit(gap,box.x-gap,gap,b-gap,r,true,b-gap)
+            fit(box.right+gap,w-gap,gap,b-gap,r,true,b-gap)
+            fit(gap,box.x-gap,top+gap,h-gap,r,true,top+gap+TIP_HEIGHT)
+            fit(box.right+gap,w-gap,top+gap,h-gap,r,true,top+gap+TIP_HEIGHT)
+        end
+        fit(gap,l-gap,gap,h-gap,l-gap,true,top)
+        fit(gap,w-gap,gap,b-gap,r,true,b-gap)
+        fit(gap,w-gap,top+gap,h-gap,r,true,top+gap+TIP_HEIGHT)
+    end
+    if best<=0 then tip:Hide() return end
+    tip:ClearAllPoints()
+    tip:SetScale(best)
+    tip:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",x/best,y/best)
+    tip:Show()
+end
+local function inspect()
+    local t=GameTooltip
+    local id=IsShiftKeyDown() and cursorItem()
+    if not id or not t:GetRight() then
+        if hovered then tip:Hide() end
+        hovered=nil
+        return
+    end
+    if not tip then tip=makeTip() end
+    local now=P.hour()
+    local days=P.db.days
+    if hovered~=id or tip.now~=now or tip.days~=days then
+        local a=P.series(id,now)
+        tip.range:SetText(days==1 and "24 HOURS" or days.." DAYS")
+        showPrices(tip,a,days)
+        P.draw(tip.plot,a,now-days*24+1,now)
+        tip.now,tip.days,tip.data=now,days,a
+        hovered,lastSeen=id,id
+        tip.minute=nil
+    end
+    local minute=math.floor(D.now()/60)
+    if minute~=tip.minute then info(tip,tip.data) tip.minute=minute end
+    D.placePriceTip()
+end
+
+local drop
+local function mapNote(f)
+    if f.mode=="daily" then return f.daily.note end
+    if series.tsm then return hint(series) end
+    if f.mode=="demand" then
+        if series.localData then return "The local Auction House shows listings. Only imported estimates can populate Demand." end
+        if not series.lastSaleHour then return "No recent sales loaded. Check the recorder and /reload after sync." end
+        if series.now-series.lastSaleHour>2 then return "Older estimates only. Check the recorder and /reload after sync." end
+        return "Confidence is the share with stronger evidence. Turnover measures hours of listed stock at the estimated rate."
+    end
+    if not series.localData and hint(series) then return hint(series) end
+    if not series.latest or series.now-series.latest>2 then return "Historical pattern only. This item has no recent quote." end
+    if f.heat.result.n<504 then return "Early estimates. Hours without a day use a pattern across days. Supply does not measure sales." end
+    return "Hover a cell for its history. Percentages compare asks with weekly levels. Listed units do not show sales."
+end
+local function redraw()
+    local f,a=panel,series
+    local dailyAllowed=P.db.source=="auto" or P.db.source=="companion"
+    if f.mode=="daily" and not dailyAllowed then f.mode="chart" end
+    local chart,daily=f.mode=="chart",f.mode=="daily"
+    info(f,a)
+    f.url:SetText(a.tsm and "" or f.mode=="demand" and salesUrl(a.id) or ("https://umbralmarket.com/forever/item/"..a.id))
+    f.basis:SetText(a.localData and (a.sourceLabel or "Local Auction House") or "Umbral Market   /   Cheapest 15% per unit")
+    if a.localData and f.mode=="demand" then
+        f.mode="buy"
+        if not a.tsm then f.url:SetText("https://umbralmarket.com/forever/item/"..a.id) end
+    end
+    f.tabs.daily:SetShown(dailyAllowed)
+    if f.dailyAllowed~=dailyAllowed then
+        f.dailyAllowed=dailyAllowed
+        f.tabs.buy:ClearAllPoints()
+        f.tabs.buy:SetPoint("LEFT",dailyAllowed and f.tabs.daily or f.tabs.chart,"RIGHT",4,0)
+    end
+    f.tabs.demand:SetShown(not a.localData)
+    f.market:SetText(a.tsm and ("Realm time   /   TSM   /   "..(P.tsmMarket or "Player market"))
+        or a.localData and "Realm time   /   Local observations" or ("Realm time   /   "..P.realm))
+    for _,control in ipairs(f.marketLinks) do control:SetShown(not a.tsm) end
+    f.tsmCredit:SetShown(a.tsm==true)
+    f.attribution:SetText(a.localData and "Umbral Market link" or "Data by Umbral Market")
+    f.salesCredit:SetText(a.localData and "auctionhouse.tk.gg" or "Sales by auctionhouse.tk.gg")
+    for key,tab in pairs(f.tabs) do
+        local active=f.mode==key
+        tab.bar:SetShown(active)
+        if active then tab.title:SetTextColor(1,.84,.39) tab.bg:SetColorTexture(.25,.18,.08,1)
+        else tab.title:SetTextColor(.83,.79,.71) tab.bg:SetColorTexture(.12,.095,.08,1) end
+    end
+    f.chartView:SetShown(chart)
+    f.price:SetShown(not chart)
+    f.basis:ClearAllPoints()
+    f.basis:SetPoint("TOPLEFT",f,"TOPLEFT",530,chart and -76 or -89)
+    if daily then
+        if f.heat then f.heat:Hide() end
+        if not f.daily then f.daily=P.makeDaily(f,drop) end
+        P.paintDaily(f.daily,f,a.id)
+        f.daily:Show()
+        return
+    end
+    if f.daily then f.daily:Hide() end
+    if not chart then
+        if not f.heat then f.heat=P.makeHeatmap(f,drop) end
+        P.paintHeatmap(f.heat,a,f.mode)
+        f.heat:Show()
+        f.note:SetText(mapNote(f))
+        return
+    end
+    if f.heat then f.heat:Hide() end
+    local span=f.days*24
+    local n=showPrices(f,a,f.days)
+    f.count:SetText(n.." / "..span.." hours")
+    f.begin=a.now-span+1
+    f.finish=a.now+(f.fc and span or 0)
+    local page=f.zoom and 24 or (f.finish-f.begin+1)
+    f.first=math.max(f.begin,math.min(f.first or f.begin,f.finish-page+1))
+    local stop=f.first+page-1
+    P.draw(f.plot,a,f.first,stop,f.fc)
+    f.plot.default=amber.."Price per unit|r   /   |cffe2ab79"..(a.tsm and "TSM auctions" or "Listed units").."|r   /   Hover for exact values"..(f.fc and ice.."      - - -   Forecast|r" or "      Hour ends at tick")
+    f.plot.readout:SetText(f.plot.default)
+    f.note:SetText(f.message or hint(a) or (not a.lastSaleHour and "Waiting for sales. Check DemandStatus.txt, then /reload." or a.now-a.lastSaleHour>2 and "Older sales estimates only. Check DemandStatus.txt and /reload." or "Confidence = share with stronger evidence. Volume = listed units. Turnover = hours of supply. A dash means unavailable."))
+    f.zoomBtn:SetText(f.zoom and "Overview" or "24h zoom")
+    f.zoomBtn:SetEnabled(f.finish-f.begin>=24)
+    f.back:SetEnabled(f.first>f.begin)
+    f.next:SetEnabled(stop<f.finish)
+    f.predict:SetEnabled(f.days~=30)
+    f.predict:SetText(f.fc and "Hide forecast" or "Forecast")
+    for k,b in pairs(f.periods) do b:SetEnabled(k~=f.days) end
+    f.times:SetText(D.realmDate("%a %d %b  %H:%M",f.first*3600).."   -   "..D.realmDate("%a %d %b  %H:%M",stop*3600))
+end
+local function reset()
+    local f=panel
+    f.first,f.fc,f.message,f.zoom=nil,nil,nil,false
+    redraw()
+end
+local function choose(id)
+    if not id or id<1 or id>10000000 then
+        panel.note:SetText("Enter a valid item ID.")
+        return
+    end
+    local f=panel
+    f.searchToken=(f.searchToken or 0)+1
+    P.db.item=id
+    series=P.series(id,P.hour())
+    f.search:SetText(itemName(id) or tostring(id))
+    f.search:ClearFocus()
+    reset()
+end
+local function nav(dir)
+    local f=panel
+    if not f.zoom then
+        if f.finish-f.begin<24 then return end
+        f.zoom=true
+        f.first=series.now-23
+    else f.first=f.first+dir*24 end
+    redraw()
+end
+local function predict()
+    local f=panel
+    if f.fc then reset() return end
+    if P.hour()~=series.now then choose(series.id) end
+    f.fc,f.message=P.predict(series,f.days)
+    f.zoom,f.first=false,nil
+    redraw()
+end
+drop=function()
+    local kind,id=GetCursorInfo()
+    if kind=="item" and id then ClearCursor() choose(id) end
+end
+-- Run name lookups only during an explicit search. Yield between small batches.
+local function search()
+    local f=panel
+    local s=f.search:GetText():lower():match("^%s*(.-)%s*$")
+    local id=getID(s)
+    if id then choose(id) return end
+    if s=="" then choose(lastSeen or P.db.item) return end
+    f.searchToken=f.searchToken+1
+    local token=f.searchToken
+    local bucket,iter,candidate,ambiguous=0
+    local tsm=P.db.source=="tsm"
+    if tsm and C_Item and C_Item.GetItemInfoInstant then
+        local ok,found=pcall(C_Item.GetItemInfoInstant,f.search:GetText())
+        if ok and type(found)=="number" and found>0 then choose(found) return end
+    end
+    -- A daily item can be absent from the current hourly snapshot. Walk
+    -- that index lazily, keeping name lookups within the same batch limit.
+    local daily=f.mode=="daily" and P.dailyFeed()
+    local dailyID
+    local snap=not daily and not tsm and P.db.source~="local" and P.last
+    local localIDs=not daily and (tsm and P.tsmIDs() or P.db.source~="companion" and P.localIDs and P.localIDs())
+    local ids,at={},0
+    if localIDs then for id in pairs(localIDs) do ids[#ids+1]=id end end
+    local function batch()
+        if f.searchToken~=token or not f:IsShown() then return end
+        if daily and (f.mode~="daily" or daily~=P.dailyFeed()) then return end
+        for j=1,96 do
+            local k=iter and iter()
+            if daily then
+                dailyID=next(daily.items,dailyID)
+                k=dailyID
+            end
+            while not k and snap and bucket<64 do
+                bucket=bucket+1
+                iter=snap[bucket]:gmatch(",(%d+):")
+                k=iter()
+            end
+            if k==nil then at=at+1 k=ids[at] end
+            if k==nil then
+                if candidate and not ambiguous then choose(candidate)
+                else f.note:SetText(ambiguous and "Several matches. Type the full name or drop an item here." or "Name not found. Drop an item or enter the item ID.") end
+                return
+            end
+            local num=tonumber(k)
+            local name=num and num>=1 and num<=10000000 and num%1==0 and itemName(num)
+            if name then
+                local text=name:lower()
+                if text==s then choose(num) return end
+                if text:find(s,1,true) then
+                    if candidate and candidate~=num then ambiguous=true end
+                    candidate=num
+                end
+            end
+        end
+        C_Timer.After(.015,batch)
+    end
+    f.note:SetText(daily and "Searching daily history..." or tsm and "Searching TSM item names..." or "Searching local item names...")
+    batch()
+end
+local function makePanel()
+    local f=CreateFrame("Frame","DarnastBetterPriceWindow",UIParent,"BackdropTemplate")
+    f:SetFrameStrata("DIALOG")
+    f:SetSize(890,626)
+    f:SetScale(math.min(1,(UIParent:GetWidth()-16)/890,(UIParent:GetHeight()-16)/626))
+    f:SetPoint("CENTER")
+    f:SetClampedToScreen(true)
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart",function(self) self.moved=true self:StartMoving() end)
+    f:SetScript("OnDragStop",f.StopMovingOrSizing)
+    f:SetScript("OnReceiveDrag",drop)
+    f:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8",edgeFile="Interface\\DialogFrame\\UI-DialogBox-Border",edgeSize=24,insets={left=6,right=6,top=6,bottom=6}})
+    f:SetBackdropColor(.045,.033,.025,.99)
+    f:SetBackdropBorderColor(1,.85,.61,1)
+    table.insert(UISpecialFrames,"DarnastBetterPriceWindow")
+    D.text(f,23,20,297,"Better Price Tracker","GameFontNormalLarge")
+    muted(f,237,23,150,"v2.6.0")
+    local close=CreateFrame("Button",nil,f,"UIPanelCloseButton")
+    close:SetPoint("TOPRIGHT",-5,-5)
+    close:SetScript("OnClick",function() f:Hide() end)
+    f.search=D.edit(f,521,16,237,160)
+    f.search:SetScript("OnReceiveDrag",drop)
+    f.search:SetScript("OnEnterPressed",search)
+    f.search:SetScript("OnTextChanged",function(_,user) if user then f.searchToken=(f.searchToken or 0)+1 end end)
+    D.button(f,765,16,84,"Search",search)
+    D.fill(f,23,49,844,1,.44,.34,.21)
+    f.icon=icon(f,24,63,37)
+    f.item=D.text(f,72,63,335,"","GameFontNormalLarge")
+    f.age=muted(f,72,87,325,"")
+    f.price=D.text(f,522,67,335,"","GameFontHighlightLarge","RIGHT")
+    f.basis=muted(f,530,89,327,"Cheapest 15% per unit",true)
+    f.mode="chart"
+    f.tabs={}
+    local chart=CreateFrame("Frame",nil,f)
+    chart:SetPoint("TOPLEFT",f,"TOPLEFT",0,-34)
+    chart:SetSize(890,530)
+    f.chartView=chart
+    for i,key in ipairs({"chart","daily","buy","demand"}) do
+        local key=key
+        local title=({chart="Price history",buy="Buy heatmap",daily="Daily history",demand="Demand heatmap"})[key]
+        local tab=CreateFrame("Button",nil,f)
+        tab:SetPoint("TOPLEFT",f,"TOPLEFT",24+(i-1)*141,-111)
+        tab:SetSize(137,28)
+        tab.bg=D.fill(tab,0,0,137,28,.13,.10,.08)
+        tab.bar=D.fill(tab,0,26,137,2,1,.77,.29)
+        tab.title=D.text(tab,0,7,137,title,"GameFontNormal","CENTER")
+        tab:SetScript("OnClick",function() f.mode=key redraw() end)
+        tab:SetScript("OnEnter",function() tab.title:SetTextColor(1,.91,.56) end)
+        tab:SetScript("OnLeave",function()
+            if f.mode~=key then tab.title:SetTextColor(.83,.79,.71) end
+        end)
+        f.tabs[key]=tab
+    end
+    f.market=muted(f,590,120,274,"",true)
+    f.prices=priceFields(chart,116)
+    f.count=muted(chart,736,116,124,"",true)
+    f.periods={}
+    for i,d in ipairs({1,7,30}) do
+        f.periods[d]=D.button(chart,22+(i-1)*79,142,76,d==1 and "1 day" or d.." days",function() f.days=d reset() end)
+    end
+    f.zoomBtn=D.button(chart,619,142,100,"24h zoom",function()
+        if f.zoom then f.zoom=false f.first=nil redraw() else nav(-1) end
+    end)
+    f.predict=D.button(chart,726,142,139,"Forecast",predict)
+    f.lastSales=small(chart,288,148,312,"")
+    f.plot=P.chart(chart,115,194,702,183,false)
+    f.plot:EnableMouseWheel(true)
+    f.plot:SetScript("OnMouseWheel",function(_,v) nav(v>0 and -1 or 1) end)
+    f.plot.readout=D.text(chart,18,481,854,"","GameFontHighlightSmall","CENTER")
+    f.back=D.button(chart,24,505,80,"<  24h",function() nav(-1) end)
+    f.next=D.button(chart,783,505,80,"24h  >",function() nav(1) end)
+    f.times=D.text(chart,112,510,666,"","GameFontNormal","CENTER")
+    f.note=D.text(f,18,569,854,"","GameFontHighlightSmall","CENTER")
+    f.url=D.edit(f,238,591,355,96)
+    f.url:SetFontObject(GameFontHighlightSmall)
+    local function showLink()
+        if series then
+            f.url:SetText(f.mode=="demand" and salesUrl(series.id) or ("https://umbralmarket.com/forever/item/"..series.id))
+        end
+        f.url:SetFocus() f.url:HighlightText()
+    end
+    f.url:SetScript("OnMouseUp",function(t) t:HighlightText() end)
+    f.url:SetScript("OnEnterPressed",function(t) t:ClearFocus() end)
+    local link=CreateFrame("Button",nil,f)
+    link:SetPoint("TOPLEFT",f,"TOPLEFT",70,-60)
+    link:SetSize(334,23)
+    link:SetScript("OnClick",showLink)
+    link:SetScript("OnEnter",function() f.note:SetText("Click the item name to select its market link for copying.") end)
+    link:SetScript("OnLeave",function() f.note:SetText(f.mode~="chart" and mapNote(f) or f.message or hint(series) or "Shift-click another item to change the chart.") end)
+    f.attribution=muted(f,22,598,200,"Data by Umbral Market",true)
+    local credit=CreateFrame("Button",nil,f)
+    credit:SetPoint("TOPLEFT",f,"TOPLEFT",22,-591)
+    credit:SetSize(200,24)
+    credit:SetScript("OnClick",function()
+        f.url:SetText("https://umbralmarket.com/forever")
+        f.url:SetFocus() f.url:HighlightText()
+    end)
+    f.salesCredit=muted(f,611,598,250,"Sales by auctionhouse.tk.gg")
+    local salesLink=CreateFrame("Button",nil,f)
+    f.salesLink=salesLink
+    salesLink:SetPoint("TOPLEFT",f,"TOPLEFT",611,-591)
+    salesLink:SetSize(250,24)
+    salesLink:SetScript("OnClick",function()
+        f.url:SetText(salesUrl(series.id))
+        f.url:SetFocus() f.url:HighlightText()
+    end)
+    f.marketLinks={f.url,link,credit,salesLink,f.attribution,f.salesCredit}
+    f.tsmCredit=D.text(f,18,598,854,"TradeSkillMaster AuctionDB   /   Minimum buyout and auction count   /   No hourly sales estimates","GameFontHighlightSmall","CENTER")
+    f:SetScript("OnHide",function() f.search:ClearFocus() f.url:ClearFocus() end)
+    f:Hide()
+    return f
+end
+local function open(id)
+    if not panel then panel=makePanel() end
+    if not panel.moved and launcher and launcher:IsVisible() then
+        local ah=launcher:GetParent()
+        local right=ah:GetRight()
+        panel:ClearAllPoints()
+        if right and UIParent:GetWidth()-right*ah:GetEffectiveScale()/UIParent:GetEffectiveScale()>=894*panel:GetScale() then
+            panel:SetPoint("TOPLEFT",ah,"TOPRIGHT",4,0)
+        else panel:SetPoint("RIGHT",UIParent,"RIGHT",-6,0) end
+    end
+    if not panel:IsShown() then panel.mode="chart" end
+    panel.days=P.db.days
+    panel:Show()
+    choose(id and id>0 and id<=10000000 and id or lastSeen or P.db.item or 13454)
+end
+local function toggle()
+    if panel and panel:IsShown() then panel:Hide() else open(cursorItem()) end
+end
+local function attach()
+    local ah=AuctionHouseFrame or AuctionFrame
+    if not ah or not ah:IsShown() then return end
+    if not launcher then
+        launcher=CreateFrame("Button",nil,ah,"UIPanelButtonTemplate")
+        launcher:SetSize(26,23)
+        launcher:SetFrameLevel(ah:GetFrameLevel()+12)
+        for i,height in ipairs({5,10,14}) do
+            D.fill(launcher,4+5*(i-1),18-height,3,height,1,.79,.31)
+        end
+        launcher:SetScript("OnClick",toggle)
+        launcher:SetScript("OnEnter",function(self)
+            GameTooltip:SetOwner(self,"ANCHOR_LEFT")
+            GameTooltip:SetText("Better Price Tracker")
+            GameTooltip:AddLine("Open the last Shift-hovered item.",1,1,1)
+            GameTooltip:Show()
+        end)
+        launcher:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    end
+    launcher:SetParent(ah)
+    launcher:ClearAllPoints()
+    local close=ah.CloseButton or (ah:GetName() and _G[ah:GetName().."CloseButton"])
+    if close then launcher:SetPoint("RIGHT",close,"LEFT",-3,0)
+    else launcher:SetPoint("TOPRIGHT",ah,"TOPRIGHT",-35,-7) end
+    launcher:Show()
+end
+-- Inspect only 24 completed hours, only when the user asks for status.
+local function coverage()
+    local now=P.hour()
+    local id=P.db.item
+    local a=id and P.series(id,now)
+    if a and a.localData then
+        local n=0
+        for h=now-24,now-1 do if a.values[h] then n=n+1 end end
+        D.say("Local Auction House   /   "..n.." of the last 24 completed hours observed. Search this item to update it.")
+        return
+    end
+    local missing,absent={},{}
+    for h=now-24,now-1 do
+        local when=D.realmDate("%d %H:%M",h*3600)
+        local row=P.rows[h]
+        if not row or (not row.full and (not id or not P.price(row,id))) then missing[#missing+1]=when
+        elseif id and not P.price(row,id) then absent[#absent+1]=when end
+    end
+    D.say("Last 24 completed hours  /  "..(24-#missing).." covered hours (full or selected item)")
+    if #missing>0 then D.say("Missing hours (day, realm time)  "..table.concat(missing,", ")) end
+    if id and #absent>0 then
+        D.say((itemName(id) or ("Item "..id)).." absent from full snapshots  "..table.concat(absent,", "))
+    end
+    D.say("Use /reload to read optional imported updates. Local prices refresh when the Auction House supplies results.")
+end
+local keyButton, keyLabel, capturing, deferred
+local function focused()
+    return GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
+end
+local function labelKey()
+    if not keyLabel then return end
+    local key=P.db.openKey
+    keyLabel:SetText(capturing and "Press a key..." or key=="" and "Unbound" or key)
+end
+local function applyKey()
+    if InCombatLockdown and InCombatLockdown() then deferred=true return end
+    deferred=nil
+    ClearOverrideBindings(keyButton)
+    local key=P.db.openKey
+    if key~="" then
+        local ok,accepted=pcall(SetOverrideBindingClick,keyButton,true,key,"DarnastBPTOpen","LeftButton")
+        if not ok or accepted==false then
+            P.db.openKey=""
+            D.say("Shortcut unavailable. Choose another key in /bpt settings.")
+        end
+    end
+    labelKey()
+end
+local function keySettings(p)
+    gold(p,18,125,174,"Toggle full chart")
+    local function stop(key)
+        capturing=false
+        keyLabel:EnableKeyboard(false)
+        if key~=nil then
+            P.db.openKey=key
+            applyKey()
+            if deferred then D.say("Chart shortcut will update after combat.") end
+        end
+        labelKey()
+    end
+    keyLabel=D.button(p,201,118,162,"",function()
+        if capturing then stop() return end
+        if InCombatLockdown and InCombatLockdown() then D.say("Change the shortcut after combat.") return end
+        local focus=focused()
+        if focus then focus:ClearFocus() end
+        capturing=true
+        keyLabel:EnableKeyboard(true)
+        if keyLabel.SetPropagateKeyboardInput then keyLabel:SetPropagateKeyboardInput(false) end
+        labelKey()
+    end)
+    keyLabel:SetScript("OnKeyDown",function(_,key)
+        if not capturing then return end
+        if key=="ESCAPE" then stop() return end
+        if key=="UNKNOWN" or key:match("^[LR]SHIFT$") or key:match("^[LR]CTRL$") or key:match("^[LR]ALT$") then return end
+        if key=="ENTER" or key=="PRINTSCREEN" then return end
+        local combo=(IsAltKeyDown() and "ALT-" or "")..(IsControlKeyDown() and "CTRL-" or "")..(IsShiftKeyDown() and "SHIFT-" or "")..key
+        stop(combo)
+    end)
+    keyLabel:SetScript("OnHide",function() if capturing then stop() end end)
+    keyLabel:EnableKeyboard(false)
+    D.button(p,369,118,78,"Clear",function() stop("") end)
+    D.button(p,452,118,87,"Reset H",function() stop("H") end)
+    labelKey()
+    small(p,18,149,536,"Press a key to override its WoW action. Escape cancels. Clear releases the key.")
+end
+local function useLink(link)
+    if not panel or not panel:IsShown() or not IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() then return end
+    local focus=focused()
+    if focus and focus~=panel.search and focus~=panel.url then return end
+    local id=getID(link)
+    if not id or id<1 or id>10000000 then return end
+    -- Chat and container hooks can see the same click within one frame.
+    local token=GetTime()
+    if panel.linkAt==token and panel.linkID==id then return end
+    panel.linkAt,panel.linkID=token,id
+    panel.url:ClearFocus()
+    choose(id)
+end
+-- Invalidate only the visible item. A full scan sends one refresh for the batch.
+function P.changed(id)
+    if tip and (not id or id==hovered) then tip.now=nil end
+    if panel and panel:IsShown() and series and (not id or series.id==id) then
+        series=P.series(series.id,P.hour())
+        if panel.fc then panel.fc,panel.message,panel.first=nil,nil,nil end
+        redraw()
+    end
+end
+local sourceNames={auto="Auto",["local"]="Local AH",companion="Imported",tsm="TSM"}
+local markets=P.marketChoices
+local function cycle(list,current,reverse)
+    local step=reverse and -1 or 1
+    for i,item in ipairs(list) do
+        if item[1]==current then return list[(i-1+step)%#list+1][1] end
+    end
+    return "auto"
+end
+local function updateChoice(key,value)
+    local ok,message
+    if key=="source" then
+        ok,message=P.setSource(value)
+        if ok then
+            if panel then
+                panel.searchToken=(panel.searchToken or 0)+1
+                panel.message=nil
+                panel.url:ClearFocus()
+            end
+            P.changed()
+        end
+    else
+        ok,message=P.setMarket(value)
+        if ok and panel and panel:IsShown() and panel.mode=="daily" then redraw() end
+    end
+    if message then D.say(message) end
+    if P.syncChoices then P.syncChoices() end
+end
+-- The checkbox and slash command share one decision. Nothing changes
+-- (including in-flight local scans) until the player explicitly accepts.
+local popup="DARNAST_BPT_ENABLE_TSM"
+local function requestSource(value)
+    if value~="tsm" or P.db.source=="tsm" then
+        if StaticPopup_Hide and StaticPopupDialogs and StaticPopupDialogs[popup] then StaticPopup_Hide(popup) end
+        updateChoice("source",value)
+        return
+    end
+    if P.syncChoices then P.syncChoices() end
+    if not StaticPopupDialogs or not StaticPopup_Show then
+        D.say("Could not show the TSM warning. Your price source is unchanged.")
+        return
+    end
+    StaticPopupDialogs[popup]=StaticPopupDialogs[popup] or {
+        text="|cffff6565Switch to TradeSkillMaster only?|r\n\n"..
+            "TSM shows minimum buyouts and auction counts. The recorder averages the cheapest 15%% of units and tracks listed quantities.\n\nLocal tracking pauses and recorder data stays out of the charts.\n\n"..
+            "|cffff8686Missed hours stay blank. Demand, sales estimates and turnover are unavailable.|r\n\n"..
+            "Your history is safe. Untick TSM to restore your previous source.",
+        button1="Use TSM",button2=CANCEL or "Cancel",
+        OnAccept=function() updateChoice("source","tsm") end,
+        timeout=0,whileDead=true,hideOnEscape=true,
+    }
+    if not StaticPopup_Show(popup) then D.say("Close other dialogs and try again. Your price source is unchanged.") end
+end
+
+local function makePulse(halo)
+    local pulse=halo:CreateAnimationGroup()
+    if not pulse then return end
+    local fade=pulse:CreateAnimation("Alpha")
+    fade:SetFromAlpha(1)
+    fade:SetToAlpha(.15)
+    fade:SetDuration(1.2)
+    fade:SetOrder(1)
+    fade:SetSmoothing("IN_OUT")
+    pulse:SetLooping("BOUNCE")
+    return pulse
+end
+local function recorderOptions(p)
+    local card=D.panel(p,12,365,544,119)
+    card:EnableMouse(true)
+    gold(card,14,8,241,"Native Windows Recorder")
+    small(card,14,25,246,"for Better Price Tracker addon by Darnast")
+    local halo=D.fill(card,268,8,16,16,0,1,0,.3)
+    local light=D.fill(card,272,12,8,8,0,1,0)
+    local label=D.text(card,290,9,236,"")
+    local usage=small(card,290,25,236,"")
+    local help=D.text(card,14,44,515,"")
+    small(card,14,64,516,"Optional. Recommended for hourly prices, sales estimates and the Demand heatmap.")
+    small(card,14,80,516,"Recover up to 7 days of missed hourly prices for priority items when available.")
+    local download=small(card,14,96,516,"Get the free recorder from the Better Price Tracker page on CurseForge.")
+    download:SetTextColor(1,.82,.42)
+    -- Keep the text and steady light available on clients without animation support.
+    local ok,pulse=pcall(makePulse,halo)
+    if not ok then pulse=nil end
+    local function refresh()
+        local state,title,detail=P.recorderStatus()
+        local fresh=state=="fresh"
+        local red=state=="missing" or state=="invalid"
+        local r,g,b=1,.75,.23
+        if fresh then r,g,b=.32,.95,.55
+        elseif red then r,g,b=1,.38,.36 end
+        label:SetText(title)
+        label:SetTextColor(r,g,b)
+        light:SetColorTexture(r,g,b,1)
+        halo:SetColorTexture(r,g,b,.32)
+        help:SetText(detail)
+        local source=P.db.source
+        usage:SetText(source=="tsm" and "TSM only" or source=="local" and "Local AH only"
+            or source=="companion" and "Imports only" or "Auto source")
+        if pulse then
+            if fresh and card:IsVisible() then
+                if not pulse:IsPlaying() then pulse:Play() end
+            else pulse:Stop() end
+        end
+    end
+    card:SetScript("OnEnter",function(self)
+        GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+        GameTooltip:SetText("Recorder price history")
+        local function line(t) GameTooltip:AddLine(t,.95,.90,.78,true) end
+        line("Green means the full price snapshot is from this hour or the previous two hours. WoW cannot check whether the app is running.")
+        line("Amber means older or partial data, or a pending market change. Red means no usable import.")
+        if P.last and P.imported and P.recorderStatus()~="invalid" then
+            line("Latest full snapshot for "..P.realm.."   /   "..D.realmDate("%d %b %H:%M",P.last.stamp).." realm time")
+        elseif P.note then line(P.note) end
+        line("For all features, use the native Windows recorder with TSM mode off.")
+        line("Choose Auto or Imported for recorder prices. Hourly prices average the cheapest 15% of listed units.")
+        line("Open /bpt and select Daily history for up to 90 completed days of market prices, including items outside the priority list.")
+        line("Sales estimates from auctionhouse.tk.gg update separately. Confidence reflects supporting evidence. Turnover estimates hours of supply.")
+        line("Install the optional Windows recorder separately from the CurseForge description. Enable Darnast_BPTData and restart WoW after the first export. Use /reload for later updates.")
+        GameTooltip:Show()
+    end)
+    card:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    -- Only age the loaded price hour while the settings are actually visible.
+    local elapsed=0
+    card:SetScript("OnShow",refresh)
+    card:SetScript("OnHide",function()
+        if pulse then pulse:Stop() end
+        if GameTooltip:IsOwned(card) then GameTooltip:Hide() end
+    end)
+    card:SetScript("OnUpdate",function(_,dt)
+        elapsed=elapsed+dt
+        if elapsed>=15 then elapsed=0 refresh() end
+    end)
+    return refresh
+end
+
+local function options(p)
+    gold(p,18,57,179,"Default hourly range")
+    D.trackerPlacement.options(p,84,P.db)
+    local buttons={}
+    local function sync()
+        for k,b in pairs(buttons) do b:SetEnabled(k~=P.db.days) end
+    end
+    for j,k in ipairs({1,7,30}) do
+        buttons[k]=D.button(p,201+112*(j-1),51,106,k==1 and "1 day" or k.." days",function() P.db.days=k sync() end)
+    end
+    sync()
+    keySettings(p)
+    gold(p,18,179,96,"Price source")
+    local source=D.button(p,116,173,115,"",function()
+        requestSource(cycle({{"auto"},{"local"},{"companion"}},P.db.source))
+    end)
+    gold(p,245,179,123,"Import market")
+    local market=D.button(p,364,173,176,"",function(_,button)
+        updateChoice("market",cycle(markets,P.db.market,button=="RightButton"))
+    end)
+    market:RegisterForClicks("LeftButtonUp","RightButtonUp")
+    local prompt=small(p,18,205,536,"")
+    local warning=D.panel(p,12,226,544,131)
+    warning:SetBackdropColor(.13,.035,.03,.98)
+    warning:SetBackdropBorderColor(.92,.27,.23,1)
+    local useTSM=CreateFrame("CheckButton",nil,warning,"UICheckButtonTemplate")
+    useTSM:SetPoint("TOPLEFT",warning,"TOPLEFT",8,-5)
+    useTSM:SetSize(30,30)
+    useTSM:SetHitRectInsets(0,-240,0,0)
+    local heading=gold(warning,41,13,236,"Use TradeSkillMaster (TSM)")
+    heading:SetTextColor(1,.4,.36)
+    local flag=small(warning,281,14,246,"",true)
+    flag:SetTextColor(1,.66,.57)
+    D.text(warning,14,39,516,"TSM shows the lowest buyout and counts each stack as one auction.")
+    small(warning,14,58,516,"Local tracking pauses. Charts use only TSM data. Missed hours stay blank.")
+    local loss=D.text(warning,14,77,516,"No Demand heatmap, hourly sales estimates, confidence or turnover.")
+    loss:SetTextColor(1,.48,.42)
+    small(warning,14,96,516,"Requires the TradeSkillMaster and AppHelper addons plus the TSM Desktop App.")
+    local restore=small(warning,14,112,516,"")
+    useTSM:SetScript("OnClick",function(self)
+        requestSource(self:GetChecked() and "tsm" or P.db.beforeTSM)
+    end)
+    local refreshRecorder=recorderOptions(p)
+    gold(p,18,498,200,"Data by Umbral Market")
+    local url=D.edit(p,209,492,320,90)
+    url:SetText("https://umbralmarket.com/forever")
+    url:SetScript("OnMouseUp",function(t) t:SetText("https://umbralmarket.com/forever") t:HighlightText() end)
+    function P.syncChoices()
+        local enabled=P.db.source=="tsm"
+        useTSM:SetChecked(enabled)
+        source:SetEnabled(not enabled)
+        market:SetEnabled(not enabled)
+        source:SetText(sourceNames[P.db.source] or "Auto")
+        flag:SetText(enabled and "ON   /   Recorder data bypassed" or "Optional   /   Off by default")
+        if enabled then
+            market:SetText("Off")
+            prompt:SetText("TSM   /   "..(P.tsmMarket or "Player market").."   /   Log in or /reload after each desktop sync.")
+            restore:SetText("Untick to return to "..(sourceNames[P.db.beforeTSM] or "Auto")..". Your previous history is preserved.")
+        else
+            for _,v in ipairs(markets) do if v[1]==(P.db.market or "auto") then market:SetText(v[2]) end end
+            prompt:SetText("Left/right-click to cycle. Use /reload to apply. Active   /   "..(P.realm or "none"))
+            restore:SetText("Sync your market in the desktop app, tick the box and confirm, then type /reload.")
+        end
+        refreshRecorder()
+    end
+    P.syncChoices()
+end
+local function init()
+    local firstRun=not (type(Darnast_BetterPriceTrackerDB)=="table" and Darnast_BetterPriceTrackerDB.localHistory)
+    P.init()
+    D.trackerPlacement.register("price",P.db,TIP_WIDTH,TIP_HEIGHT)
+    if P.startTSM then P.startTSM() end
+    if firstRun and not P.imported and P.db.source~="tsm" then
+        D.say("Better Price Tracker   /   Search at the Auction House, then hold Shift over an item or type /bpt for history.")
+    end
+    if P.startLocal then P.startLocal() end
+    settings=D.options("Better Price Tracker",options)
+    SLASH_DARNASTBETTERPRICE1="/bpt"
+    SlashCmdList.DARNASTBETTERPRICE=function(s)
+        local cmd,value=s:lower():match("^%s*(%a+)%s+([%w%-]+)%s*$")
+        if cmd=="source" then requestSource(value) return end
+        if cmd=="market" then updateChoice(cmd,value) return end
+        if s=="market" then D.say("Use /bpt settings to choose an import market, then /reload.") return end
+        if s=="source" then D.say("Choose /bpt source auto, local, companion or tsm.") return end
+        if s=="status" then
+            D.say("Source   /   "..(sourceNames[P.db.source] or "Auto").."   /   /bpt settings")
+            local _,syncLabel,syncDetail=P.recorderStatus()
+            D.say("Recorder   /   "..syncLabel.."   /   "..syncDetail)
+            if P.db.source=="tsm" then
+                D.say("Better Price Tracker 2.6.0   /   "..P.tsmStatus())
+                if P.db.item then
+                    local a=P.series(P.db.item,P.hour())
+                    D.say((itemName(a.id) or ("Item "..a.id)).."   /   "..P.stats(a,7).." dated TSM prices in 168 hours.")
+                    if a.preview then D.say("Undated TSM minimum   /   "..D.money(a.preview).."   /   Auctions   "..(a.previewCount or "-")) end
+                    if a.note~=P.tsmStatus() then D.say(a.note) end
+                end
+                return
+            end
+            D.say("Better Price Tracker 2.6.0  /  "..P.realm.."  /  Realm time  /  "..P.archived.." archived hours")
+            if P.db.item then
+                local series=P.series(P.db.item,P.hour())
+                local n=P.stats(series,7)
+                local count,sales,evidence=0,0,0
+                for h=series.now-167,series.now do
+                    if series.units[h] then count=count+1 end
+                    if series.sold[h] then sales=sales+1 end
+                    if series.sure[h] then evidence=evidence+1 end
+                end
+                D.say(sales.." / 168 sales readings, "..evidence.." with evidence counts. Latest sales snapshot  "..
+                    (series.lastSaleHour and D.realmDate("%d %b %H:%M",series.lastSaleHour*3600) or "none"))
+                D.say((itemName(P.db.item) or ("Item "..P.db.item)).."  /  "..n.." prices and "..count.." volume readings in 168 hours")
+            end
+            D.say("Latest full snapshot  "..(P.last and D.realmDate("%d %b %Y  %H:%M",P.last.stamp) or "none"))
+            D.say("Latest loaded from recorder  "..(P.lastRecorded and D.realmDate("%d %b %Y  %H:%M",P.lastRecorded) or "none"))
+            if P.note then D.say(P.note) elseif hint() then D.say(hint()) end
+            coverage()
+        elseif s=="settings" and settings then Settings.OpenToCategory(settings:GetID())
+        elseif s=="" then toggle()
+        else
+            local id=getID(s)
+            open(id)
+            if not id then panel.search:SetText(s) search() end
+        end
+    end
+    keyButton=CreateFrame("Button","DarnastBPTOpen",UIParent)
+    keyButton:SetSize(1,1)
+    keyButton:SetPoint("TOPLEFT",UIParent,"TOPLEFT",-8,8)
+    keyButton:EnableMouse(false)
+    keyButton:RegisterForClicks("LeftButtonUp")
+    keyButton:SetScript("OnClick",function()
+        if capturing or focused() then return end
+        if panel and panel:IsShown() then panel:Hide()
+        else open(cursorItem() or P.db.item or lastSeen) end
+    end)
+    applyKey()
+    frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    if hooksecurefunc then
+        if HandleModifiedItemClick then hooksecurefunc("HandleModifiedItemClick",useLink) end
+        if ChatFrameUtil and ChatFrameUtil.InsertLink then hooksecurefunc(ChatFrameUtil,"InsertLink",useLink)
+        elseif ChatEdit_InsertLink then hooksecurefunc("ChatEdit_InsertLink",useLink) end
+    end
+    frame:RegisterEvent("GLOBAL_MOUSE_DOWN")
+    C_Timer.NewTicker(.12,function()
+        if panel and panel:IsShown() and series and panel.minute~=math.floor(D.now()/60) then
+            panel.minute=math.floor(D.now()/60)
+            if not series.localData and panel.mode~="demand" and panel.mode~="daily" and behind() and (panel.mode~="chart" or not panel.message) then panel.note:SetText(hint()) end
+            if series.now~=P.hour() then series=P.series(series.id,P.hour()) reset() end
+            info(panel,series)
+        end
+        if hovered or IsShiftKeyDown() then inspect() end
+    end)
+    frame:RegisterEvent("AUCTION_HOUSE_SHOW")
+    frame:RegisterEvent("AUCTION_HOUSE_CLOSED")
+end
+frame:RegisterEvent("PLAYER_LOGIN")
+frame:SetScript("OnEvent",function(_,e,button)
+    if e=="PLAYER_LOGIN" then init()
+    elseif e=="PLAYER_REGEN_ENABLED" and deferred then applyKey()
+    elseif e=="GLOBAL_MOUSE_DOWN" and button=="LeftButton" and panel and panel:IsShown()
+        and IsShiftKeyDown() and not panel:IsMouseOver() then
+        useLink(cursorItem())
+    elseif e=="AUCTION_HOUSE_SHOW" or e=="AUCTION_HOUSE_CLOSED" then
+        if e=="AUCTION_HOUSE_SHOW" then C_Timer.After(0,attach) C_Timer.After(.4,attach) end
+        if panel and panel:IsShown() and panel.mode=="daily" then redraw() end
+    end
+end)

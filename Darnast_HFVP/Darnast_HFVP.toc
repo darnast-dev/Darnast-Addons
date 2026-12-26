@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: High Frequency Tracker
+## Category: Darnast addons
+## IconTexture: Interface\AddOns\Darnast_HFVP\Icon.tga
+## X-Category: Darnast addons
+## Author: Darnast
+## Version: 1.10.0
+## Notes: Shift-hover for five-minute price and supply charts, selling outlook and estimated sales. Shift+J watches up to 200 items. /hf opens settings.
+## OptionalDeps: Auctionator
+## SavedVariables: Darnast_HFVPDB
+
+Common.lua
+Placement.lua
+Logic.lua
+Demand.lua
+Main.lua

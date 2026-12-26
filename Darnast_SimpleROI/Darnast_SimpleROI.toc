@@ -1,0 +1,11 @@
+## Interface: 16001
+## Title: Simple ROI
+## Category: Darnast addons
+## IconTexture: Interface\AddOns\Darnast_SimpleROI\Icon.tga
+## X-Category: Darnast addons
+## Author: Darnast
+## Version: 1.0.1
+## Notes: Requires Auctionator. Shows ROI below Profit using Auctionator's displayed crafting cost and profit.
+## Dependencies: Auctionator
+
+Main.lua

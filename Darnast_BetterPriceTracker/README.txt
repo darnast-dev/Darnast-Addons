@@ -1,0 +1,256 @@
+BETTER PRICE TRACKER  2.6.0    /    Darnast    /    WoW Forever
+
+Version 2.6.0 adds RP and RP-PvP imports for both factions in EU and US.
+For these new markets, update the addon and Windows recorder to 2.6.0.
+The addon also works on its own. Keep your 2.x settings and history.
+For PvP and Normal, Daily history needs recorder 2.4.0 or later.
+Older 2.x recorders can still supply hourly data for those markets.
+
+FIRST SEARCH
+Extract Darnast_BetterPriceTracker into _forever_\Interface\AddOns.
+You can use the addon on its own. Search for an item at the Auction
+House. Hold Shift over it to see its price and listed units. Press H
+for the full history. Check again in another hour to build a series.
+Each hour without an observation stays blank. An empty chart on a new
+installation is normal. Start with an item you look up regularly.
+
+Using the Windows recorder? After setup or a priority change, leave it
+running while it downloads history in batches. Check Status and coverage
+in the tray. Once the first export is ready, restart WoW and enable
+Better Price Tracker - Local Data. An empty chart may mean history is
+still downloading. Try /reload later to load the next batch. Large
+priority lists can take several hours to finish.
+
+The addon listens to the game's completed searches and browse results.
+A scan such as Auctionator's Full Scan can add many items when WoW
+provides the auction list. Better Price Tracker sends no scan requests.
+It stores local observations for up to 30 days, with a shared limit
+of 200,000 item-hour records. Larger scans can shorten that window.
+Local data stays separate by region, realm and auction house side.
+Gear variants sharing an item ID can appear together.
+
+A complete commodity book gives a per-unit average across the cheapest
+15% of buyout units, rounded up to a whole number of units. Otherwise
+the chart can use the minimum buyout. Check the source label. One price
+method is used across the chart. Minimum-only hours keep their measured
+volume even if no 15% price can be shown. A later complete commodity
+lookup can replace an earlier minimum in the same hour. Listed units
+are the available quantity, not the number of sellers or sales.
+
+SHIFT-HOVER POSITION
+Open /bpt settings and choose Dynamic, Left, Right, Top or Bottom
+relative to the item tooltip. Dynamic is the default and follows the
+available space. If the chart needs to move near an edge, it returns
+to your chosen side when there is room. H still opens the full chart.
+You can set High Frequency Tracker separately in /hf.
+
+OPTIONAL TRADESKILLMASTER (TSM)
+Already using the TSM Desktop App? Enable TradeSkillMaster and
+TradeSkillMaster_AppHelper. Sync your WoW Forever market, open
+/bpt settings and tick Use TradeSkillMaster (TSM). Read the warning,
+choose Use TSM to confirm, then type /reload. Cancel or Escape keeps
+your current source. The same warning appears for /bpt source tsm.
+The option is off by default. You do not need the BPT recorder.
+Untick the box to return to your previous source and history.
+
+TSM needs its own data for your character's region, realm type and
+faction. Check /bpt status after reloading. The Import market selector
+controls the Windows recorder's data only. If TSM has no matching feed,
+use Local AH or switch back to Auto with a matching recorder export.
+
+While enabled, Shift and H show AuctionDB minimum buyouts and auction
+counts for your character's faction market, even at a neutral AH.
+Local collection pauses. Existing local and imported prices stay
+separate. Sync and log in or /reload after the app updates. BPT keeps
+the latest dated snapshot it sees per hour for up to 30 days, subject
+to a shared 16 MiB storage budget. Missed hours stay blank. The TSM
+app does not backfill the chart. Check /bpt status for the latest sync.
+
+The chart tracks base items. A quote without a usable snapshot time
+appears as a preview only. This can happen on first enable, if the
+helper loads before BPT, or if its data format changes. The Buy
+heatmap and forecasts need enough dated snapshots. The bars count
+auctions, which may include stacks. TSM supplies no hourly sales
+series for Demand, confidence or turnover. Use Imported for those.
+
+RECORDER STATUS IN /BPT SETTINGS
+Green pulses when WoW has a full price snapshot from this hour or
+the previous two hours for the selected market. Amber means the data
+is older or partial, or you need to reload a market change. Red means
+no usable price import loaded. Hover over the panel for details.
+
+WoW cannot tell whether the Windows recorder is installed or running.
+This light describes the latest full price hour. Sales can lag. In
+Local AH or TSM mode the light still reports the imported data, but
+your charts use only your selected source. Use Auto or Imported for
+recorder data. See /bpt status for details.
+
+Find the optional free recorder in Better Price Tracker's description
+on CurseForge. After time offline it can recover up to 7 days of hourly
+prices for priority items where the source has data. Recovery runs in
+batches. Use /reload after the recorder updates its export.
+
+DAILY HISTORY AND PRIORITIES
+With Auto or Imported selected, press H over an item and choose Daily
+history. Hover over a day to see the market price per unit and the
+change from the day before, when both prices are available. The chart
+shows up to 90 completed UTC days from Umbral Market. It covers base
+items in the daily feed, even if they are outside your priority list.
+Missing days stay blank. Daily data never fills hourly gaps or feeds
+heatmaps or forecasts.
+
+For missed hourly prices and detailed sales, right-click the recorder
+tray icon and choose Priority items. Select profession lists or enter
+one item ID per line. Up to 200 unique items can be selected per market.
+Choose Save priorities. Your changes apply on the next scheduled checks.
+The recorder still collects hourly snapshots for all listed items.
+
+OPTIONAL IMPORTS
+This addon does not include, fetch or run any Windows software. It works
+without a companion. An optional, independently installed Windows
+recorder can collect published snapshots while the game is closed. It
+uses the public Umbral Market and auctionhouse.tk.gg services, stores
+history on your PC and writes a separate Darnast_BPTData folder. Use
+only a source you trust. Neither Blizzard nor CurseForge supplies or
+endorses this independent program. Restart WoW after the first export.
+Enable both addons, then use /reload to read later snapshots.
+
+Keep the recorder outside AddOns. If upgrading from a 1.x installation,
+disable the old recorder's startup option, quit it and close WoW. Back
+up its entire folder outside AddOns before installing this version.
+Use the separate recorder's first-run EU PvP Horde import to copy
+the archive and priority lists from that backup. Keep the backup.
+The new addon will not read the old Hourly.lua on its own.
+
+Use the source and import market buttons in /bpt settings.
+  /bpt source auto       Use one complete series at a time. Prefer
+                         imports, switching to newer local observations
+                         when imported prices are missing or over two
+                         hours old. Never splice the two charts.
+  /bpt source local      Show only observations from the game.
+  /bpt source companion  Show only matching imported data.
+  /bpt source tsm        Confirm TSM. Sync the TSM app, then /reload.
+  /bpt market auto       Detect the character's market when possible.
+  /bpt market eu-113     Choose EU PvP Horde. Use /reload after changing.
+  /bpt market us-123     Choose US RP-PvP Alliance.
+
+IMPORT MARKET
+In /bpt settings, leave Import market on Automatic to match your
+character's region, realm rules and faction. If WoW cannot identify
+them, choose the same market as the recorder. Left-click for the next
+market or right-click for the previous one, then type /reload.
+Automatic skips unsupported or uncertain rulesets, including Hardcore.
+
+Both EU and US use the same house IDs for these faction markets.
+  PvP           Alliance 110    Horde 113
+  Normal        Alliance 111    Horde 114
+  RP            Alliance 119    Horde 120
+  RP-PvP        Alliance 123    Horde 124
+
+Use eu- or us- before the number in /bpt market. Check /bpt status after
+reloading. The addon ignores a mismatched export. Changing this setting
+does not switch the recorder. To change what it downloads, right-click
+its tray icon and choose Change market or AddOns folder.
+Local observations work independently. Missing estimates stay unknown.
+
+SHORTCUTS
+Hover an item and press H to open its full chart. Press H again or Esc
+to close. With no item under the pointer, H reopens your last selection.
+H takes priority over its usual WoW binding. It leaves the underlying
+binding intact. The chart shortcut is ignored while entering text.
+
+Type /bpt settings or use Options > AddOns > Darnast addons >
+Better Price Tracker. Under Toggle full chart, click the current key,
+then press your preferred key or keyboard combination outside combat.
+Escape cancels. Clear releases the key. Reset H restores the default.
+
+While the chart is open, Shift-left-click an item to fill the search
+field and switch immediately. The addon listens for normal item links
+and the visible item tooltip. Other addons may also see that click.
+For custom frames that do not expose the item, drag the item to the
+window or use /bpt 13463. Name searches such as /bpt Dreamfoil depend
+on cached names from your local observations or latest full snapshot. /bpt toggles
+the chart. Hold Shift and hover for the compact graph.
+
+BUY AND DEMAND HEATMAPS
+Press H over an item. Open Price history or Buy. Demand uses imports.
+Shift-click or search to change the item without leaving the tab.
+Green means more favourable, red worse and amber typical. Grey means
+too little history. A gold border marks the current realm hour.
+Each column begins at the displayed hour. Hover for details. The top
+line lists up to three favourable times, spaced at least three hours
+apart. Both maps use all available history regardless of chart range.
+
+DEMAND
+The optional recorder supplies this view. Colours compare median estimated sales with the
+typical hour for the same item. Each weekday and hour needs at least
+two observations from different weeks. A single observation is visible
+on hover. A measured zero counts. Unobserved hours are skipped.
+The map also shows the mean, weeks observed, average listed units,
+evidence share and hours of supply. The share uses the sum of the
+stronger counts divided by total estimated sales. An incomplete
+breakdown stays unknown. For turnover, only observations with stock
+and sales are paired. Divide their total listed units by their total
+estimated sales. Your own sale time depends on competing listings.
+
+The source compares auction snapshots. A partially purchased stack
+and cheaper commodity listings bought on the way provide stronger
+evidence. Other sales are inferred. Cheap cancellations can resemble
+purchases. Items posted and sold between snapshots may be invisible.
+A 0% share means all sales were inferred with weaker evidence. 100%
+means every counted unit had stronger evidence. Neither tells you
+how much activity was missed. There is no 50% reliability threshold.
+All sales of individually selectable gear rely on estimates.
+
+BUY
+Buy favours lower asking prices and ample stock. Hover to see the
+difference from typical weekly prices. An hour without a weekday
+is an early estimate pooled across days.
+
+The Buy map uses all suitable hours regardless of the selected chart
+range. Every week is compared with its own median to limit distortion
+from price trends. A usable week needs 24 prices. The current week can
+use the last seven days for its baseline until it has 24 readings.
+Supply requires 12 known quantities in the baseline. Price deviations
+are capped at 35% and supply deviations at 100%. Empty markets are
+excluded. A missing quantity leaves a valid price usable.
+
+The first estimate for a slot borrows from the same hour across days
+and needs four readings at that hour. Repeated weeks give the exact
+weekday more influence. Noisy patterns carry less weight. Supply can
+adjust a rating by up to three percentage points without reversing
+the price signal. Colour strength is relative to the item. A flat
+market can show no clear picks. Patterns can change after a patch.
+
+For EU imports the recorder summarises up to 12 months of locally
+retained history. The game combines these with the latest 30 days
+and the partial weeks at the boundaries. A missing or stale cache
+does not prevent the recent data from working. A new release helps
+only when it includes useful observations for the selected item.
+
+READING THE CHART
+The 1, 7 and 30 day views show 24, 168 and 720 hourly slots in realm
+time. Zoom to 24 hours, then scroll over the plot or use the arrows.
+Overview returns to the full range. Hover to inspect one hour.
+Both Shift and H show Current price, Average, Min and Max in that order.
+Current price is the latest saved price. Check its date and age as it
+can be older than the period shown. Average, Min and Max use observed
+prices in the selected range, with equal weight per hour. A price gap
+never counts as zero or a repeated previous price.
+
+Forecast is available for 1 or 7 days when the latest price is recent
+and enough history exists. It checks seasonal predictions against a
+flat-price baseline on held-out data. A weak fit, sparse data or a
+stale quote can suppress the forecast. The dashed blue values are
+estimates. The 30-day view is history only.
+
+
+The right axis measures listed units, or auctions in TSM mode.
+A blank is a missing reading.
+The three rows in H show estimated units sold that hour, confidence
+and hours of stock. These need imported sales. A dash means unavailable.
+Outside TSM mode, click an item name to copy its market link.
+
+OPTIONAL DATA CREDITS
+Data by Umbral Market  https://umbralmarket.com/forever
+Estimated sales  https://auctionhouse.tk.gg/data/

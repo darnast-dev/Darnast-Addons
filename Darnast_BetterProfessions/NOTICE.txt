@@ -1,0 +1,16 @@
+Better Professions 1.2.2 for WoW Forever
+Copyright (C) 2026 Darnast
+SPDX-License-Identifier: GPL-3.0-only
+
+You may redistribute and modify this add-on's source and documentation
+under the GNU General Public License, version 3 only, as published by
+the Free Software Foundation. This software comes without any warranty,
+including the implied warranties of merchantability or fitness for a
+particular purpose. See LICENSE for the full terms.
+
+The licence applies to the code and documentation in this folder.
+Darnast icons and logos are separate artwork and are not included here.
+Third-party add-ons, game content and external data have their own terms.
+
+Source and contributions
+https://github.com/darnast-dev/Darnast-Addons/tree/main/Darnast_BetterProfessions

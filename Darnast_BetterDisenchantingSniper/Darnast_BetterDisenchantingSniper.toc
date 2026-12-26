@@ -1,0 +1,22 @@
+## Interface: 16001
+## Title: Better Disenchanting Sniper
+## Author: Darnast
+## Category: Darnast addons
+## IconTexture: Interface\AddOns\Darnast_BetterDisenchantingSniper\Icon.tga
+## X-Category: Darnast addons
+## Version: 1.6.1
+## Notes: Live gear checks, disenchant estimates and local observations. /bds
+## OptionalDeps: Auctionator, Darnast_BetterBuy, Darnast_BetterBuyMultiple, Darnast_FlippingLedger
+## SavedVariablesPerCharacter: DarnastBDSDB
+
+Common.lua
+Disenchants.lua
+Models.lua
+Filters.lua
+Journal.lua
+Diagnostics.lua
+Snapshot.lua
+Scanner.lua
+Tooltip.lua
+Guide.lua
+Main.lua
