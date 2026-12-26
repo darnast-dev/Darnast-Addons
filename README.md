@@ -13,7 +13,7 @@ Auction house, crafting and gold tracking tools for **WoW Forever**. Choose an a
 | [My Last Sold on AH](https://www.curseforge.com/wow/addons/my-last-sold-on-ah) | See your last sale price per unit in the tooltip. | [1.0.1](Darnast_MyLastSoldOnAH/) |
 | [Gold Session Tracker](https://www.curseforge.com/wow/addons/gold-session-tracker) | Track the change in your gold during a session. | [1.0.1](Darnast_GoldSessionTracker/) |
 
-**Better Price Tracker** can use a separate [Windows recorder](https://github.com/darnast-dev/Better-Price-Tracker-Recorder) for hourly data while the game is closed. The recorder is optional and has its own MIT licence. [Setup and download verification](https://darnast-price-tracker.vercel.app/).
+**Better Price Tracker** can use a separate [Windows recorder](https://github.com/darnast-dev/Better-Price-Tracker-Recorder) for hourly data while the game is closed. The recorder is optional and has its own MIT licence. [Setup and download verification](https://recorder-for-better-price-tracker-by-darnast.vercel.app/).
 
 **Simple ROI** requires [Auctionator](https://www.curseforge.com/wow/addons/auctionator). Install it separately.
 
