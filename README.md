@@ -17,6 +17,10 @@ Auction house, crafting and gold tracking tools for **WoW Forever**. Choose an a
 
 **Simple ROI** requires [Auctionator](https://www.curseforge.com/wow/addons/auctionator). Install it separately.
 
+## Community contributors
+
+Thanks to [@0xVANISHED](https://github.com/0xVANISHED), **Better Price Tracker’s first community contributor**, for reporting the bug that prevented players from enabling TradeSkillMaster and suggesting the fix for the confirmation dialog. It shipped in [Better Price Tracker 2.4.1](https://www.curseforge.com/wow/addons/better-price-tracker/files/10599826).
+
 ## Contribute
 
 [Open an issue](https://github.com/darnast-dev/Darnast-Addons/issues) with the add-on name, version, steps to reproduce and what happened. Remove account names, character names, local paths and private chat from screenshots and logs. Please keep each pull request focused on one change and describe how you tested it.

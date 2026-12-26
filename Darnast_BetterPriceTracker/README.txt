@@ -251,6 +251,12 @@ The three rows in H show estimated units sold that hour, confidence
 and hours of stock. These need imported sales. A dash means unavailable.
 Outside TSM mode, click an item name to copy its market link.
 
+COMMUNITY CONTRIBUTORS
+@0xVANISHED  https://github.com/0xVANISHED
+Better Price Tracker's first community contributor reported the error
+when enabling TradeSkillMaster and suggested the confirmation dialog
+fix that shipped in version 2.4.1.
+
 OPTIONAL DATA CREDITS
 Data by Umbral Market  https://umbralmarket.com/forever
 Estimated sales  https://auctionhouse.tk.gg/data/
