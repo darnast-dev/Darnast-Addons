@@ -42,7 +42,7 @@ local function hint(a)
     if behind() then return "Loaded through "..D.realmDate("%d %b %H:%M",P.lastRecorded)..". Check the recorder and /reload after sync." end
     return P.note
 end
--- Use the same anchors for the four prices in H and Shift. A change in
+-- Use the same anchors for prices in both charts. A change in
 -- the number of gold digits must not move the following values.
 local function priceFields(parent,y)
     local fields={}
@@ -190,9 +190,20 @@ function D.placePriceTip()
     tip:SetPoint("TOPLEFT",UIParent,"BOTTOMLEFT",x/best,y/best)
     tip:Show()
 end
+-- Only the compact chart follows this preference. Item links still use
+-- Shift-click and the full chart keeps its own override binding.
+local hoverLabels={SHIFT="Shift",ALT="Alt",CTRL="Ctrl"}
+local function hoverHeld()
+    local key=P.db.hoverModifier
+    if key=="ALT" then return IsAltKeyDown() end
+    if key=="CTRL" then return IsControlKeyDown() end
+    return IsShiftKeyDown()
+end
 local function inspect()
     local t=GameTooltip
-    local id=IsShiftKeyDown() and cursorItem()
+    local held=hoverHeld()
+    if not held and not hovered then return end
+    local id=held and cursorItem()
     if not id or not t:GetRight() then
         if hovered then tip:Hide() end
         hovered=nil
@@ -418,7 +429,7 @@ local function makePanel()
     f:SetBackdropBorderColor(1,.85,.61,1)
     table.insert(UISpecialFrames,"DarnastBetterPriceWindow")
     D.text(f,23,20,297,"Better Price Tracker","GameFontNormalLarge")
-    muted(f,237,23,150,"v2.6.0")
+    muted(f,237,23,150,"v2.6.1")
     local close=CreateFrame("Button",nil,f,"UIPanelCloseButton")
     close:SetPoint("TOPRIGHT",-5,-5)
     close:SetScript("OnClick",function() f:Hide() end)
@@ -546,7 +557,7 @@ local function attach()
         launcher:SetScript("OnEnter",function(self)
             GameTooltip:SetOwner(self,"ANCHOR_LEFT")
             GameTooltip:SetText("Better Price Tracker")
-            GameTooltip:AddLine("Open the last Shift-hovered item.",1,1,1)
+            GameTooltip:AddLine("Open the last item viewed in the hover chart.",1,1,1)
             GameTooltip:Show()
         end)
         launcher:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -607,7 +618,7 @@ local function applyKey()
     labelKey()
 end
 local function keySettings(p)
-    gold(p,18,125,174,"Toggle full chart")
+    gold(p,18,132,174,"Toggle full chart")
     local function stop(key)
         capturing=false
         keyLabel:EnableKeyboard(false)
@@ -618,7 +629,7 @@ local function keySettings(p)
         end
         labelKey()
     end
-    keyLabel=D.button(p,201,118,162,"",function()
+    keyLabel=D.button(p,201,125,162,"",function()
         if capturing then stop() return end
         if InCombatLockdown and InCombatLockdown() then D.say("Change the shortcut after combat.") return end
         local focus=focused()
@@ -638,10 +649,10 @@ local function keySettings(p)
     end)
     keyLabel:SetScript("OnHide",function() if capturing then stop() end end)
     keyLabel:EnableKeyboard(false)
-    D.button(p,369,118,78,"Clear",function() stop("") end)
-    D.button(p,452,118,87,"Reset H",function() stop("H") end)
+    D.button(p,369,125,78,"Clear",function() stop("") end)
+    D.button(p,452,125,87,"Reset H",function() stop("H") end)
     labelKey()
-    small(p,18,149,536,"Press a key to override its WoW action. Escape cancels. Clear releases the key.")
+    small(p,18,152,536,"Press a key to override its WoW action. Escape cancels. Clear releases the key.")
 end
 local function useLink(link)
     if not panel or not panel:IsShown() or not IsShiftKeyDown() or IsControlKeyDown() or IsAltKeyDown() then return end
@@ -800,17 +811,32 @@ local function recorderOptions(p)
     return refresh
 end
 
-local function options(p)
-    gold(p,18,57,179,"Default hourly range")
-    D.trackerPlacement.options(p,84,P.db)
+-- Keep these labels local. High Frequency Tracker may have registered
+-- the shared placement helper first and still uses Shift for its own chart.
+local function choiceRow(p,y,title,field,choices)
+    local wide=field=="tooltipSide"
+    local x,step,width=wide and 164 or 201,wide and 78 or 112,wide and 74 or 106
+    gold(p,18,y+6,x-20,title)
     local buttons={}
     local function sync()
-        for k,b in pairs(buttons) do b:SetEnabled(k~=P.db.days) end
+        for key,b in pairs(buttons) do b:SetEnabled(key~=P.db[field]) end
     end
-    for j,k in ipairs({1,7,30}) do
-        buttons[k]=D.button(p,201+112*(j-1),51,106,k==1 and "1 day" or k.." days",function() P.db.days=k sync() end)
+    for i,choice in ipairs(choices) do
+        local key=choice[1]
+        buttons[key]=D.button(p,x+step*(i-1),y,width,choice[2],function()
+            P.db[field]=key
+            sync()
+            if field=="hoverModifier" then inspect() end
+        end)
     end
     sync()
+end
+local function options(p)
+    choiceRow(p,41,"Default hourly range","days",{{1,"1 day"},{7,"7 days"},{30,"30 days"}})
+    choiceRow(p,69,"Hover chart key","hoverModifier",{
+        {"SHIFT",hoverLabels.SHIFT},{"ALT",hoverLabels.ALT},{"CTRL",hoverLabels.CTRL}})
+    choiceRow(p,97,"Hover chart position","tooltipSide",{
+        {"dynamic","Dynamic"},{"left","Left"},{"right","Right"},{"top","Top"},{"bottom","Bottom"}})
     keySettings(p)
     gold(p,18,179,96,"Price source")
     local source=D.button(p,116,173,115,"",function()
@@ -873,7 +899,7 @@ local function init()
     D.trackerPlacement.register("price",P.db,TIP_WIDTH,TIP_HEIGHT)
     if P.startTSM then P.startTSM() end
     if firstRun and not P.imported and P.db.source~="tsm" then
-        D.say("Better Price Tracker   /   Search at the Auction House, then hold Shift over an item or type /bpt for history.")
+        D.say("Better Price Tracker   /   Search at the Auction House, then hold "..(hoverLabels[P.db.hoverModifier] or "Shift").." over an item or type /bpt for history.")
     end
     if P.startLocal then P.startLocal() end
     settings=D.options("Better Price Tracker",options)
@@ -889,7 +915,7 @@ local function init()
             local _,syncLabel,syncDetail=P.recorderStatus()
             D.say("Recorder   /   "..syncLabel.."   /   "..syncDetail)
             if P.db.source=="tsm" then
-                D.say("Better Price Tracker 2.6.0   /   "..P.tsmStatus())
+                D.say("Better Price Tracker 2.6.1   /   "..P.tsmStatus())
                 if P.db.item then
                     local a=P.series(P.db.item,P.hour())
                     D.say((itemName(a.id) or ("Item "..a.id)).."   /   "..P.stats(a,7).." dated TSM prices in 168 hours.")
@@ -898,7 +924,7 @@ local function init()
                 end
                 return
             end
-            D.say("Better Price Tracker 2.6.0  /  "..P.realm.."  /  Realm time  /  "..P.archived.." archived hours")
+            D.say("Better Price Tracker 2.6.1  /  "..P.realm.."  /  Realm time  /  "..P.archived.." archived hours")
             if P.db.item then
                 local series=P.series(P.db.item,P.hour())
                 local n=P.stats(series,7)
@@ -949,7 +975,7 @@ local function init()
             if series.now~=P.hour() then series=P.series(series.id,P.hour()) reset() end
             info(panel,series)
         end
-        if hovered or IsShiftKeyDown() then inspect() end
+        inspect()
     end)
     frame:RegisterEvent("AUCTION_HOUSE_SHOW")
     frame:RegisterEvent("AUCTION_HOUSE_CLOSED")

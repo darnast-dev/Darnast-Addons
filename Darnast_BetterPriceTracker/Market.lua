@@ -150,6 +150,7 @@ function P.init()
     local key=type(old.openKey)=="string" and old.openKey or "H"
     local id=integer(old.item,10000000) and old.item>0 and old.item or nil
     P.db={days=days,item=id,openKey=key,tooltipSide=old.tooltipSide,
+        hoverModifier=(old.hoverModifier=="ALT" or old.hoverModifier=="CTRL") and old.hoverModifier or "SHIFT",
         source=(validSource(old.source) or old.source=="tsm") and old.source or "auto",
         beforeTSM=validSource(old.beforeTSM) and old.beforeTSM or "auto",
         tsmHistory=type(old.tsmHistory)=="table" and old.tsmHistory or {},

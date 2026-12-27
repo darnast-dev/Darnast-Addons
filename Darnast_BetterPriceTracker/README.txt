@@ -1,7 +1,9 @@
-BETTER PRICE TRACKER  2.6.0    /    Darnast    /    WoW Forever
+BETTER PRICE TRACKER  2.6.1    /    Darnast    /    WoW Forever
 
-Version 2.6.0 adds RP and RP-PvP imports for both factions in EU and US.
-For these new markets, update the addon and Windows recorder to 2.6.0.
+Version 2.6.1 lets you choose Shift, Alt or Ctrl for the hover chart.
+Shift remains the default. No recorder update is required.
+
+For EU or US RP and RP-PvP imports, use recorder 2.6.0 or later.
 The addon also works on its own. Keep your 2.x settings and history.
 For PvP and Normal, Daily history needs recorder 2.4.0 or later.
 Older 2.x recorders can still supply hourly data for those markets.
@@ -9,7 +11,7 @@ Older 2.x recorders can still supply hourly data for those markets.
 FIRST SEARCH
 Extract Darnast_BetterPriceTracker into _forever_\Interface\AddOns.
 You can use the addon on its own. Search for an item at the Auction
-House. Hold Shift over it to see its price and listed units. Press H
+House. Hold Shift (the default) over it to see prices and units. Press H
 for the full history. Check again in another hour to build a series.
 Each hour without an observation stays blank. An empty chart on a new
 installation is normal. Start with an item you look up regularly.
@@ -37,11 +39,16 @@ volume even if no 15% price can be shown. A later complete commodity
 lookup can replace an earlier minimum in the same hour. Listed units
 are the available quantity, not the number of sellers or sales.
 
-SHIFT-HOVER POSITION
+HOVER CHART KEY AND POSITION
+Open /bpt settings. Under Hover chart key, choose Shift (default), Alt
+or Ctrl. Hold the selected key over an item to show the compact chart.
+Release it to hide the chart. The choice applies immediately and is saved.
+H still toggles the full chart. Shift-click still selects an item in it.
+
 Open /bpt settings and choose Dynamic, Left, Right, Top or Bottom
 relative to the item tooltip. Dynamic is the default and follows the
 available space. If the chart needs to move near an edge, it returns
-to your chosen side when there is room. H still opens the full chart.
+to your chosen side when there is room.
 You can set High Frequency Tracker separately in /hf.
 
 OPTIONAL TRADESKILLMASTER (TSM)
@@ -58,7 +65,7 @@ faction. Check /bpt status after reloading. The Import market selector
 controls the Windows recorder's data only. If TSM has no matching feed,
 use Local AH or switch back to Auto with a matching recorder export.
 
-While enabled, Shift and H show AuctionDB minimum buyouts and auction
+While enabled, both charts show AuctionDB minimum buyouts and auction
 counts for your character's faction market, even at a neutral AH.
 Local collection pauses. Existing local and imported prices stay
 separate. Sync and log in or /reload after the app updates. BPT keeps
@@ -170,7 +177,7 @@ and the visible item tooltip. Other addons may also see that click.
 For custom frames that do not expose the item, drag the item to the
 window or use /bpt 13463. Name searches such as /bpt Dreamfoil depend
 on cached names from your local observations or latest full snapshot. /bpt toggles
-the chart. Hold Shift and hover for the compact graph.
+the chart. Hold your chosen hover key for the compact graph.
 
 BUY AND DEMAND HEATMAPS
 Press H over an item. Open Price history or Buy. Demand uses imports.
@@ -232,7 +239,7 @@ READING THE CHART
 The 1, 7 and 30 day views show 24, 168 and 720 hourly slots in realm
 time. Zoom to 24 hours, then scroll over the plot or use the arrows.
 Overview returns to the full range. Hover to inspect one hour.
-Both Shift and H show Current price, Average, Min and Max in that order.
+Both charts show Current price, Average, Min and Max in that order.
 Current price is the latest saved price. Check its date and age as it
 can be older than the period shown. Average, Min and Max use observed
 prices in the selected range, with equal weight per hour. A price gap
