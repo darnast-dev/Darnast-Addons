@@ -2,7 +2,23 @@ local addon,H=...
 local D,A=DarnastAddons,C_AuctionHouse
 local db,view,settings,watchText,refreshList,watchButton,bindPending
 local dirty,page=true,0
-local prevID,prevK,ctrl
+local prevID,prevK,pageHeld
+local inspect
+-- Choose a separate modifier for paging so opening the chart always
+-- starts at the latest hour, even when Ctrl is the hover key.
+local hoverNames={SHIFT="Shift",ALT="Alt",CTRL="Ctrl"}
+local function hovering()
+    if db.hoverModifier=="ALT" then return IsAltKeyDown() end
+    if db.hoverModifier=="CTRL" then return IsControlKeyDown() end
+    return IsShiftKeyDown()
+end
+local function pageKey()
+    return db.hoverModifier=="CTRL" and "Alt" or "Ctrl"
+end
+local function paging()
+    if db.hoverModifier=="CTRL" then return IsAltKeyDown() end
+    return IsControlKeyDown()
+end
 local f=CreateFrame("Frame")
 local function store()
     local key=D.market()
@@ -11,7 +27,7 @@ local function store()
 end
 local function record(id,t,q,p,depth)
     local row=H.put(store(),id,t,q,p,depth)
-    -- Searches for other items do not change the open Shift tooltip.
+    -- Searches for other items do not change the visible hover chart.
     dirty=dirty or id==prevID
     return row
 end
@@ -261,8 +277,8 @@ local function keySettings(p)
         end
         showKey()
     end
-    D.text(p,16,150,136,"Toggle watch","GameFontNormal")
-    keyButton=D.button(p,154,144,202,"",function()
+    D.text(p,16,180,136,"Toggle watch","GameFontNormal")
+    keyButton=D.button(p,154,174,202,"",function()
         if capturing then finish() return end
         if InCombatLockdown() then notify("Choose a shortcut after combat.") return end
         local focus=GetCurrentKeyBoardFocus and GetCurrentKeyBoardFocus()
@@ -292,25 +308,55 @@ local function keySettings(p)
     keyButton:SetScript("OnHide",function() if capturing then finish() end end)
     keyButton:EnableKeyboard(false)
     keyButton:EnableMouseWheel(false)
-    D.button(p,362,144,66,"Clear",function() finish("") end)
-    D.button(p,434,144,120,"Reset Shift+J",function() finish(DEFAULT_KEY) end)
-    D.text(p,16,171,540,"Click the shortcut, then press a key or scroll over it. Escape cancels.","GameFontHighlightSmall")
-    D.text(p,16,185,540,"The shortcut overrides its usual action. Clear restores that action.","GameFontDisableSmall")
+    D.button(p,362,174,66,"Clear",function() finish("") end)
+    D.button(p,434,174,120,"Reset Shift+J",function() finish(DEFAULT_KEY) end)
+    D.text(p,16,201,540,"Click the shortcut, then press a key or scroll over it. Escape cancels.","GameFontHighlightSmall")
+    D.text(p,16,215,540,"The shortcut overrides its usual action. Clear restores that action.","GameFontDisableSmall")
     showKey()
 end
+-- The shared placement helper can come from either tracker. Keep the
+-- settings labels local so older copies cannot force a Shift-only label.
+local function choiceRow(p,y,title,field,choices,onChange)
+    D.text(p,16,y+6,146,title,"GameFontNormal")
+    local buttons={}
+    local step=390/#choices
+    local function sync()
+        for key,b in pairs(buttons) do b:SetEnabled(key~=db[field]) end
+    end
+    for i,option in ipairs(choices) do
+        local key=option[1]
+        buttons[key]=D.button(p,164+step*(i-1),y,step-4,option[2],function()
+            db[field]=key
+            sync()
+            if onChange then onChange() end
+        end)
+    end
+    sync()
+end
 local function options(p)
-    D.trackerPlacement.options(p,42,db)
-    D.text(p,16,78,160,"Hours of history","GameFontNormal")
-    local value=D.text(p,218,78,40,"",nil,"CENTER")
+    local hint=D.text(p,306,108,248,"","GameFontHighlightSmall")
+    local function updateHint()
+        hint:SetText("Hold "..hoverNames[db.hoverModifier]..", tap "..pageKey().." to page.")
+    end
+    choiceRow(p,42,"Hover chart key","hoverModifier",{
+        {"SHIFT",hoverNames.SHIFT},{"ALT",hoverNames.ALT},{"CTRL",hoverNames.CTRL}},function()
+        updateHint()
+        page,dirty,pageHeld=0,true,paging()
+        inspect()
+    end)
+    choiceRow(p,72,"Hover chart position","tooltipSide",{
+        {"dynamic","Dynamic"},{"left","Left"},{"right","Right"},{"top","Top"},{"bottom","Bottom"}})
+    updateHint()
+    D.text(p,16,108,160,"Hours of history","GameFontNormal")
+    local value=D.text(p,218,108,40,"",nil,"CENTER")
     local function adjust(n)
         db.hours=math.max(1,math.min(5,db.hours+n))
         page,dirty=0,true
         value:SetText(db.hours)
     end
-    D.button(p,183,72,30,"-",function() adjust(-1) end)
-    D.button(p,262,72,30,"+",function() adjust(1) end)
+    D.button(p,183,102,30,"-",function() adjust(-1) end)
+    D.button(p,262,102,30,"+",function() adjust(1) end)
     adjust(0)
-    D.text(p,306,78,245,"Shift-hover, tap Ctrl to page.","GameFontHighlightSmall")
     local function check(y,checked,text,fn)
         local c=CreateFrame("CheckButton",nil,p,"UICheckButtonTemplate")
         c:SetPoint("TOPLEFT",12,-y)
@@ -318,13 +364,12 @@ local function options(p)
         c:SetScript("OnClick",function(self) fn(self:GetChecked() and true or false) end)
         D.text(p,48,y+9,515,text)
     end
-    check(97,db.auto,"Check watched items every five minutes while the AH is open",function(on) db.auto=on cycle,expected=nil,nil end)
-    D.text(p,48,126,520,"Checks pause in Better Buy. Busy markets can leave gaps.","GameFontDisableSmall")
+    check(127,db.auto,"Check watched items every five minutes while the AH is open",function(on) db.auto=on cycle,expected=nil,nil end)
+    D.text(p,48,156,520,"Checks pause in Better Buy. Busy markets can leave gaps.","GameFontDisableSmall")
     keySettings(p)
-    local title=D.text(p,16,207,280,"","GameFontNormal")
-    D.text(p,16,226,520,"Enter a cached item name, link or ID.")
-    local entry=D.edit(p,21,249,330,255)
-    watchText=D.text(p,16,284,540,"","GameFontHighlightSmall")
+    local title=D.text(p,16,237,280,"","GameFontNormal")
+    local entry=D.edit(p,21,260,330,255)
+    watchText=D.text(p,16,289,540,"Enter a cached item name, link or ID.","GameFontHighlightSmall")
     local function add()
         local text=entry:GetText():match("^%s*(.-)%s*$")
         local id=tonumber(text:match("item:(%d+)") or text:match("^%d+$"))
@@ -343,7 +388,7 @@ local function options(p)
         if db.watch[id] then entry:SetText("") entry:ClearFocus() end
     end
     entry:SetScript("OnEnterPressed",add)
-    D.button(p,362,249,106,"Add item",add)
+    D.button(p,362,260,106,"Add item",add)
     local rows,offset={},0
     local prev,position,nextPage
     local pageSize=20
@@ -355,9 +400,9 @@ local function options(p)
         offset=math.max(0,offset+by*pageSize)
         refreshList()
     end
-    prev=D.button(p,304,201,42,"<",function() turn(-1) end)
-    position=D.text(p,350,207,96,"","GameFontHighlight","CENTER")
-    nextPage=D.button(p,450,201,42,">",function() turn(1) end)
+    prev=D.button(p,304,231,42,"<",function() turn(-1) end)
+    position=D.text(p,350,237,96,"","GameFontHighlight","CENTER")
+    nextPage=D.button(p,450,231,42,">",function() turn(1) end)
     for i=1,pageSize do
         local x,y=16+math.floor((i-1)/10)*270,310+((i-1)%10)*25
         local r={}
@@ -624,23 +669,27 @@ local function paint(id,k)
         c[8]:SetText(pace)
         c[9]:SetText(hours)
     end
-    p.footer:SetText(db.hours>1 and ("Hour "..(page+1).."/"..db.hours.."  /  Ctrl to page")
+    p.footer:SetText(db.hours>1 and ("Hour "..(page+1).."/"..db.hours.."  /  "..pageKey().." to page")
         or "5 min slots  /  Latest first")
     dirty=false
 end
-local function inspect()
+inspect=function()
     local tip=GameTooltip
-    local id=IsShiftKeyDown() and hoveredItem()
+    local id=hovering() and hoveredItem()
     if not id then
         if prevID and view then view:Hide() D.hfvBounds=nil end
-        prevID=nil
+        prevID,pageHeld=nil,nil
         return
     end
     if not view then view=makeView() end
     local k=H.slot(D.now())
-    if prevID~=id then page,dirty=0,true end
-    if IsControlKeyDown() and not ctrl then page,dirty=(page+1)%db.hours,true end
-    ctrl=IsControlKeyDown()
+    local pressed=paging()
+    if prevID~=id then
+        page,dirty=0,true
+    elseif pressed and not pageHeld and db.hours>1 then
+        page,dirty=(page+1)%db.hours,true
+    end
+    pageHeld=pressed
     if dirty or prevK~=k then paint(id,k) end
     prevID,prevK=id,k
     local ratio=tip:GetEffectiveScale()/UIParent:GetEffectiveScale()
@@ -684,6 +733,7 @@ end
 local function init()
     Darnast_HFVPDB=Darnast_HFVPDB or {data={},hours=1,auto=true,watch={}}
     db=Darnast_HFVPDB
+    if db.hoverModifier~="ALT" and db.hoverModifier~="CTRL" then db.hoverModifier="SHIFT" end
     D.trackerPlacement.register("fast",db,WIDTH,HEIGHT)
     db.hours=math.max(1,math.min(5,math.floor(tonumber(db.hours) or 1)))
     if type(db.watchKey)~="string" then

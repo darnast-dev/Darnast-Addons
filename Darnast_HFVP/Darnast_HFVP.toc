@@ -4,8 +4,8 @@
 ## IconTexture: Interface\AddOns\Darnast_HFVP\Icon.tga
 ## X-Category: Darnast addons
 ## Author: Darnast
-## Version: 1.10.0
-## Notes: Shift-hover for five-minute price and supply charts, selling outlook and estimated sales. Shift+J watches up to 200 items. /hf opens settings.
+## Version: 1.10.1
+## Notes: Hold Shift over an item for five-minute price and supply charts. Choose Shift, Alt or Ctrl in /hf. Shift+J watches up to 200 items.
 ## OptionalDeps: Auctionator
 ## SavedVariables: Darnast_HFVPDB
 

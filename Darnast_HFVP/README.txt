@@ -1,4 +1,4 @@
-High Frequency Tracker 1.10.0   |   Darnast addons   |   WoW Forever
+High Frequency Tracker 1.10.1   |   Darnast addons   |   WoW Forever
 
 INSTALL
 Exit WoW and copy Darnast_HFVP into World of Warcraft\_forever_\Interface\AddOns\
@@ -9,11 +9,23 @@ carry over. This addon works on its own. It needs no hourly recorder.
 QUICK START
 Hover an herb, potion or flask. Shift+J toggles automatic checks. Open /hf
 for a custom shortcut, the watchlist and the number of hours to keep on
-screen. Leave the auction house open outside the Better Buy tabs. Hold
-Shift over an item to see the chart. Tap Ctrl while holding Shift to move
-both chart and table back an hour. Pages wrap around after 1 to 5 hours.
+screen. Leave the auction house open outside the Better Buy tabs.
 
-SHIFT-HOVER POSITION
+HOVER CHART KEY
+Open /hf and choose Shift (default), Alt or Ctrl under Hover chart key.
+Hold your chosen key over an item to see its chart. Release it to hide
+the chart. The setting applies immediately and is saved between sessions.
+The watch shortcut stays independent.
+
+For separate charts, try Alt here and leave Better Price Tracker on Shift
+in /bpt settings. Choose the same key in both addons to see both together.
+
+With more than one hour of history, tap Ctrl while holding Shift or Alt
+to page back through the chart and table. If you chose Ctrl to show the
+chart, hold Ctrl and tap Alt instead. The chart footer shows the paging
+key. After the oldest hour, the next tap returns to the latest hour.
+
+HOVER CHART POSITION
 Open /hf and choose Dynamic, Left, Right, Top or Bottom relative to
 the item tooltip. Dynamic is the default and follows the available space.
 If your chosen side is too tight, the chart moves back when room returns.
