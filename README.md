@@ -6,6 +6,7 @@ Auction house, crafting and gold tracking tools for **WoW Forever**. Choose an a
 | --- | --- | --- |
 | [Better Price Tracker](https://www.curseforge.com/wow/addons/better-price-tracker) | See price history, supply and estimated demand. | [2.6.1](Darnast_BetterPriceTracker/) |
 | [High Frequency Tracker](https://www.curseforge.com/wow/addons/high-frequency-tracker) | Follow five-minute price and supply changes. | [1.10.1](Darnast_HFVP/) |
+| [AH Bottom Tabs Wrapper](https://www.curseforge.com/wow/addons/ah-bottom-tabs-wrapper) | Wrap extra Auction House tabs under Buy so they stay clear of nearby windows. | [1.0.2](Darnast_AHBottomTabsWrapper/) |
 | [Better Buy](https://www.curseforge.com/wow/addons/better-buy-auction-house-watchlist) | Watch items and set a maximum buy price. | [2.2.3](Darnast_BetterBuy/) |
 | [Better Disenchanting Sniper](https://www.curseforge.com/wow/addons/better-disenchanting-sniper) | Estimate the value of disenchanting auction gear. | [1.6.1](Darnast_BetterDisenchantingSniper/) |
 | [Better Professions](https://www.curseforge.com/wow/addons/better-professions) | Check recipe costs and potential profit. | [1.2.2](Darnast_BetterProfessions/) |

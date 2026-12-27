@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: AH Bottom Tabs Wrapper
+## Category: Darnast addons
+## IconTexture: Interface\AddOns\Darnast_AHBottomTabsWrapper\Icon.tga
+## X-Category: Darnast addons
+## Author: Darnast
+## Version: 1.0.2
+## Notes: Wraps extra Auction House tabs onto new rows so they stay clear of nearby windows.
+
+Main.lua
