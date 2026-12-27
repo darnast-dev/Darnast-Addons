@@ -11,7 +11,7 @@ Auction house, crafting and gold tracking tools for **WoW Forever**. Choose an a
 | [Better Disenchanting Sniper](https://www.curseforge.com/wow/addons/better-disenchanting-sniper) | Estimate the value of disenchanting auction gear. | [1.6.1](Darnast_BetterDisenchantingSniper/) |
 | [Better Professions](https://www.curseforge.com/wow/addons/better-professions) | Check recipe costs and potential profit. | [1.2.2](Darnast_BetterProfessions/) |
 | [Simple ROI](https://www.curseforge.com/wow/addons/simple-roi-for-auctionator) | Show return on crafting cost in Auctionator. | [1.0.1](Darnast_SimpleROI/) |
-| [My Last Sold on AH](https://www.curseforge.com/wow/addons/my-last-sold-on-ah) | See your last sale price per unit in the tooltip. | [1.0.1](Darnast_MyLastSoldOnAH/) |
+| [My Last Sold on AH](https://www.curseforge.com/wow/addons/my-last-sold-on-ah) | Hold Shift, Alt or Ctrl to see your last sale per unit with coin icons. Choose the key in `/mlsah`. | [1.0.2](Darnast_MyLastSoldOnAH/) |
 | [Gold Session Tracker](https://www.curseforge.com/wow/addons/gold-session-tracker) | Track the change in your gold during a session. | [1.0.1](Darnast_GoldSessionTracker/) |
 
 **Better Price Tracker** can use a separate [Windows recorder](https://github.com/darnast-dev/Better-Price-Tracker-Recorder) for hourly data while the game is closed. The recorder is optional and has its own MIT licence. [Setup and download verification](https://recorder-for-better-price-tracker-by-darnast.vercel.app/).

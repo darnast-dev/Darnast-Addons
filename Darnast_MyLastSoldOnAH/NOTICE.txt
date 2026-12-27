@@ -1,4 +1,4 @@
-My Last Sold on AH 1.0.1 for WoW Forever
+My Last Sold on AH 1.0.2 for WoW Forever
 Copyright (C) 2026 Darnast
 SPDX-License-Identifier: GPL-3.0-only
 
@@ -9,8 +9,12 @@ including the implied warranties of merchantability or fitness for a
 particular purpose. See LICENSE for the full terms.
 
 The licence applies to the code and documentation in this folder.
-Darnast icons and logos are separate artwork and are not included here.
+Darnast icons and logos are separate artwork outside this licence.
+The addon icon is included in the CurseForge download only.
 Third-party add-ons, game content and external data have their own terms.
+
+Source and contributions
+https://github.com/darnast-dev/Darnast-Addons/tree/main/Darnast_MyLastSoldOnAH
 
 Source and contributions
 https://github.com/darnast-dev/Darnast-Addons/tree/main/Darnast_MyLastSoldOnAH

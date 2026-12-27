@@ -65,9 +65,11 @@ frame:RegisterEvent("MAIL_INBOX_UPDATE")
 frame:RegisterEvent("MAIL_CLOSED")
 frame:SetScript("OnEvent",function(_,event)
     if event=="PLAYER_LOGIN" then
-        db=DarnastMyLastSoldOnAHDB or {sales={}}
+        db=type(DarnastMyLastSoldOnAHDB)=="table" and DarnastMyLastSoldOnAHDB or {}
+        if type(db.sales)~="table" then db.sales={} end
         DarnastMyLastSoldOnAHDB=db
         seed()
+        M.initSettings(db)
     elseif event=="MAIL_CLOSED" then
         mail=false
     elseif db then

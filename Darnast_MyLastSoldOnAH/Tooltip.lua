@@ -17,13 +17,24 @@ local function price()
     return M.price(id,name)
 end
 
+-- Use the built-in money textures. Keep the lower denominations aligned
+-- with the Auction and Vendor lines even when Auctionator isn't installed.
+local gold=" |TInterface\\MoneyFrame\\UI-GoldIcon:12:12:0:0|t "
+local silver=" |TInterface\\MoneyFrame\\UI-SilverIcon:12:12:0:0|t "
+local copper=" |TInterface\\MoneyFrame\\UI-CopperIcon:12:12:0:0|t"
+local function money(unit)
+    local g,s,c=math.floor(unit/10000),math.floor(unit/100)%100,unit%100
+    if g>0 then return g..gold..string.format("%02d",s)..silver..string.format("%02d",c)..copper end
+    if s>0 then return s..silver..string.format("%02d",c)..copper end
+    return c..copper
+end
+
 local function add(t)
-    if t~=tip or added or not IsShiftKeyDown() then return end
+    if t~=tip or added or not M.held() then return end
     local unit=price()
     if not unit then return end
     added=true
-    local g,s,c=math.floor(unit/10000),math.floor(unit/100)%100,unit%100
-    t:AddDoubleLine("My Last Sold on AH:",g.."g "..s.."s "..c.."c",1,.82,0,1,1,1)
+    t:AddDoubleLine("My Last Sold on AH:",money(unit),1,.82,0,1,1,1)
 end
 
 -- Only the regular hover tooltip. Never rewrite lines belonging to other addons.
@@ -33,15 +44,18 @@ if Auctionator and Auctionator.Tooltip and type(Auctionator.Tooltip.AddAuctionTi
 end
 TooltipDataProcessor.AddTooltipPostCall(itemType,add)
 
--- Request a native rebuild for a stationary cursor. WoW may have rebuilt
--- it already, and either Shift key can keep the modifier active.
-local frame=CreateFrame("Frame")
-frame:RegisterEvent("MODIFIER_STATE_CHANGED")
-frame:SetScript("OnEvent",function(_,_,key)
-    if key~="LSHIFT" and key~="RSHIFT" then return end
+-- Rebuild only when this line needs to appear or disappear. Query the
+-- combined state so releasing one side still respects the other side.
+function M.refresh()
     if tip:IsForbidden() or not tip:IsShown() then return end
-    if IsShiftKeyDown() then
+    if M.held() then
         if added or not price() then return end
     elseif not added then return end
     tip:RefreshDataNextUpdate()
+end
+
+local frame=CreateFrame("Frame")
+frame:RegisterEvent("MODIFIER_STATE_CHANGED")
+frame:SetScript("OnEvent",function(_,_,key)
+    if key=="L"..M.modifier() or key=="R"..M.modifier() then M.refresh() end
 end)

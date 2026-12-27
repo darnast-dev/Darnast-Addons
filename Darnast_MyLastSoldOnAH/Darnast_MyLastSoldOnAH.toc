@@ -1,13 +1,14 @@
 ## Interface: 16001
 ## Title: My Last Sold on AH
 ## Author: Darnast
-## Version: 1.0.1
+## Version: 1.0.2
 ## Category: Darnast addons
 ## IconTexture: Interface\AddOns\Darnast_MyLastSoldOnAH\Icon.tga
 ## X-Category: Darnast addons
-## Notes: Shift-hover an item to see this character's last recorded auction sale price per unit.
+## Notes: Hold Shift over an item to see your last AH sale per unit. Choose Shift, Alt or Ctrl in /mlsah.
 ## SavedVariablesPerCharacter: DarnastMyLastSoldOnAHDB
 ## OptionalDeps: Auctionator, Darnast_FlippingLedger
 
 Sales.lua
 Tooltip.lua
+Settings.lua
