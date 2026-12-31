@@ -46,7 +46,7 @@ local function item()
     return B.model(x.q,x.class,x.level,B.cfg.boost),x
 end
 local function add(t)
-    if t~=tip or added or not IsShiftKeyDown() then return end
+    if t~=tip or not B.cfg or not B.cfg.itemTooltips or added or not IsShiftKeyDown() then return end
     local m,x=item()
     if not m then return end
     added=true
@@ -112,14 +112,23 @@ function B.expireTip(force)
         refresh()
     end
 end
-tip:HookScript("OnTooltipCleared",function()
+local function resetTip()
     added=nil;expires=nil;B.tipLink=nil;watchBuff=nil;lastBuff=nil
-end)
+end
+-- Let Blizzard rebuild an open item so other add-ons' lines are preserved.
+function B.hideItemDetails()
+    local rebuild=added
+    resetTip()
+    B.endInspection()
+    if rebuild then refresh() end
+end
+tip:HookScript("OnTooltipCleared",resetTip)
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,add)
 local f=CreateFrame("Frame")
 f:RegisterEvent("MODIFIER_STATE_CHANGED")
 if f.RegisterUnitEvent then f:RegisterUnitEvent("UNIT_AURA","player") else f:RegisterEvent("UNIT_AURA") end
 f:SetScript("OnEvent",function(_,event,key)
+    if not B.cfg or not B.cfg.itemTooltips then return end
     if event=="UNIT_AURA" then
         if added and watchBuff and key=="player" and IsShiftKeyDown() and tip:IsShown() and not tip:IsForbidden() then
             local current=buffState()

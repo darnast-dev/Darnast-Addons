@@ -4,7 +4,7 @@
 ## Category: Darnast addons
 ## IconTexture: Interface\AddOns\Darnast_BetterDisenchantingSniper\Icon.tga
 ## X-Category: Darnast addons
-## Version: 1.6.1
+## Version: 1.7.0
 ## Notes: Live gear checks, disenchant estimates and local observations. /bds
 ## OptionalDeps: Auctionator, Darnast_BetterBuy, Darnast_BetterBuyMultiple, Darnast_FlippingLedger
 ## SavedVariablesPerCharacter: DarnastBDSDB

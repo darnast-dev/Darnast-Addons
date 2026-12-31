@@ -3,6 +3,7 @@
 local _,P=...
 local D=DarnastAddons
 local min,max,floor,abs=math.min,math.max,math.floor,math.abs
+local baselineHours,matchingWeeks,hourSamples=24,2,4
 local function median(a)
     table.sort(a)
     return (a[floor((#a+1)/2)]+a[floor((#a+2)/2)])/2
@@ -29,8 +30,8 @@ local function addWeek(cells,w,recent)
         if row.q and row.q>0 then w.q[#w.q+1]=row.q end
     end
     -- Give Monday's first readings a baseline before the new week fills.
-    local base=#w.p<24 and recent or w
-    if not base or #base.p<24 then return end
+    local base=#w.p<baselineHours and recent or w
+    if not base or #base.p<baselineHours then return end
     local price=median(base.p)
     local units=#base.q>=12 and median(base.q) or 0
     for i,row in pairs(w.bySlot) do
@@ -72,6 +73,9 @@ local function history(a,cells)
     end
     local current=floor((a.now+72-(slot(a.now)-1)+84)/168)
     for key,w in pairs(weeks) do addWeek(cells,w,key==current and recent or nil) end
+    -- Count usable hourly prices even before any week qualifies for the
+    -- model. The current week can borrow the trailing seven-day baseline.
+    return #recent.p,weeks[current] and #weeks[current].p or 0
 end
 local function older(a,cells)
     local t=not a.localData and P.seasons
@@ -88,13 +92,14 @@ end
 -- Partial pooling. A single Tuesday does not establish a Tuesday effect.
 -- As repeats accumulate, the exact weekday/hour progressively takes over.
 local function estimate(c,h)
-    if c.n==0 or (c.n<2 and h.n<4) then return end
-    local prior=h.n>=4 and h.p/h.n or 0
+    c.sameHour=h.n
+    if c.n==0 or (c.n<matchingWeeks and h.n<hourSamples) then return end
+    local prior=h.n>=hourSamples and h.p/h.n or 0
     local mix=(c.n-1)/(c.n+2)
     local p=mix*c.p/c.n+(1-mix)*prior
     local q=0
     if c.m>0 then
-        local supply=h.m>=4 and h.q/h.m or 0
+        local supply=h.m>=hourSamples and h.q/h.m or 0
         local weight=(c.m-1)/(c.m+2)
         q=weight*c.q/c.m+(1-weight)*supply
     end
@@ -102,7 +107,7 @@ local function estimate(c,h)
     local noise=math.sqrt(max(0,sample.pp/sample.n-(sample.p/sample.n)^2)/sample.n)
     local reliability=(.35+.65*c.n/(c.n+2))/(1+noise/.08)
     c.price=p
-    c.supply=(c.m>=2 or (c.m>0 and h.m>=4)) and q or nil
+    c.supply=(c.m>=matchingWeeks or (c.m>0 and h.m>=hourSamples)) and q or nil
     -- Supply is a secondary preference, worth at most three percentage
     -- points. Avoid strong recommendations for a noisy or thin market.
     local effect=clamp(.03*q,.75*abs(p))
@@ -110,12 +115,13 @@ local function estimate(c,h)
     c.pooled=c.n==1
 end
 function P.timing(a)
-    local r={id=a.id,now=a.now,current=slot(a.now),cells={},n=0,m=0,covered=0,repeated=0}
+    local r={id=a.id,now=a.now,current=slot(a.now),cells={},n=0,m=0,covered=0,repeated=0,
+        baselineHours=baselineHours,matchingWeeks=matchingWeeks,hourSamples=hourSamples}
     local hours={}
     for i=1,168 do r.cells[i]=bucket() end
     for i=0,23 do hours[i]=bucket() end
     older(a,r.cells)
-    history(a,r.cells)
+    r.recentHours,r.weekHours=history(a,r.cells)
     for i,c in ipairs(r.cells) do
         combine(hours[(i-1)%24],c.n,c.p,c.pp,c.m,c.q)
         r.n,r.m=r.n+c.n,r.m+c.m
@@ -125,7 +131,7 @@ function P.timing(a)
         estimate(c,hours[(i-1)%24])
         if c.price then
             r.covered=r.covered+1
-            if c.n>=2 then r.repeated=r.repeated+1 end
+            if c.n>=matchingWeeks then r.repeated=r.repeated+1 end
             strength[#strength+1]=abs(c.buy)
         end
     end

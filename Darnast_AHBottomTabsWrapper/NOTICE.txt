@@ -1,4 +1,4 @@
-AH Bottom Tabs Wrapper 1.0.2 for WoW Forever
+AH Bottom Tabs Wrapper 1.1.0 for WoW Forever
 Copyright (C) 2026 Darnast
 SPDX-License-Identifier: GPL-3.0-only
 

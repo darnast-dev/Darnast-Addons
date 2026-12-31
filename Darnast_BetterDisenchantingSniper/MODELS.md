@@ -1,6 +1,6 @@
 # Better Disenchanting Sniper estimates and sources
 
-BDS 1.6.1 targets WoW Forever interface 16001. A profitable forecast requires the right yield, a successful purchase, and a buyer for the output. Flipping Ledger can track actual proceeds separately. See the [operating guide](README.txt).
+BDS 1.7.0 targets WoW Forever interface 16001. A profitable forecast requires the right yield, a successful purchase, and a buyer for the output. Flipping Ledger can track actual proceeds separately. See the [operating guide](README.txt).
 
 | Component | Revision | Evidence reviewed | Recheck by | Confidence |
 | --- | --- | --- | --- | --- |

@@ -50,6 +50,18 @@ local function check(parent,x,y,width,caption,callback)
     b:SetScript("OnClick",function(self) callback(self:GetChecked() and true or false) end)
     return b
 end
+-- Keep the WoW AddOns panel and the in-game guide in sync.
+local switches={}
+function B.tooltipSwitch(parent,x,y)
+    local b=check(parent,x,y,196,"Show BDS on Shift-hover",function(on)
+        cfg.itemTooltips=on
+        for _,box in ipairs(switches) do box:SetChecked(on) end
+        if not on then B.hideItemDetails() end
+    end)
+    b:SetChecked(cfg.itemTooltips)
+    switches[#switches+1]=b
+    return b
+end
 local function stamp(m)
     local days=B.age(m)
     return m.review.."  /  "..days.."d"..(days>=30 and "  |cffffa337Review due|r" or "")
@@ -259,7 +271,8 @@ local function form(parent,x,y)
         GameTooltip:AddLine("Arcane Salvager   /   Green armour and weapons",1,.82,.3)
         GameTooltip:AddLine("Estimated +1 on half of dust or essence rolls. No extra shards.",1,1,1)
         GameTooltip:AddLine("On assumes a free shared station when you disenchant.",1,1,1)
-        GameTooltip:AddLine("Shift-hover gear to check the buff. Settings compares both yields.",1,1,1)
+        GameTooltip:AddLine(cfg.itemTooltips and "Shift-hover gear to check the buff. Settings compares both yields."
+            or "Settings compares both yields. Shift-hover is off.",1,1,1)
         reviews()
     end)
     parent.coins=check(parent,parent:GetWidth()-222,y+6,116,"Coin alert",function(on)
@@ -321,7 +334,8 @@ render=function()
     p.status:SetText((B.running and B.bandNow and ("[Scan "..B.level(B.bandNow).."  "..B.position.."/"..B.total.."]  ") or "")..message)
     local j=B.current
     p.goal:SetText("Batch   "..j.bought.." / 100")
-    p.summary:SetText("Pages "..j.pages.."   Rows "..(j.rows or 0).."   Checked "..j.checked.."   Verified "..j.qualified..
+    p.browseStats:SetText(L.browseSummary)
+    p.summary:SetText("Exact checks "..j.checked.."   Verified deals "..j.qualified..
         "    Bought "..j.bought.."    Spent "..B.money(j.spent).."    Est. profit "..B.money(j.expected))
     for i,cell in ipairs(p.mats) do
         local id=B.keys[i]
@@ -402,7 +416,8 @@ local function build(ah)
     hint(p.scan,function()
         GameTooltip:AddLine("Scan   /   Live auction checks",1,.82,.3)
         GameTooltip:AddLine("Optional head start: run Auctionator Full Scan first, then return here.",1,1,1)
-        GameTooltip:AddLine("Warm leads still need live checks. Material prices last up to 4 min.",1,1,1)
+        GameTooltip:AddLine("Scans continuously. Checked includes repeat results. Watch the top rejection.",1,1,1)
+        GameTooltip:AddLine("Leads still need live checks. Material prices last up to 4 min.",1,1,1)
         GameTooltip:AddLine("Stop and start for fresh prices. Only the first BUY can spend gold.",1,1,1)
     end)
     button(p,91,12,76,"Refresh",start,"DarnastBDSRefresh")
@@ -478,10 +493,11 @@ local function build(ah)
         GameTooltip:AddLine("Forecasts use prices at purchase. Check /ledger de for actual proceeds.",1,1,1)
     end)
     D.fill(p,14,h-88,w-28,1,.56,.45,.29)
-    p.status=label(p,17,h-79,w-232,"",true)
-    p.summary=label(p,17,h-56,w-224,"")
-    p.dates=label(p,17,h-29,387,"")
-    p.help=label(p,403,h-29,w-418,"")
+    p.status=label(p,17,h-81,w-232,"",true)
+    p.browseStats=label(p,17,h-60,w-224,"")
+    p.summary=label(p,17,h-41,w-224,"")
+    p.dates=label(p,17,h-22,387,"")
+    p.help=label(p,403,h-22,w-418,"")
     p.resume=button(p,w-200,h-75,184,"Close History",function()
         if B.readOnly() then B.historyFrame:Hide() end
     end)
@@ -610,6 +626,7 @@ bus:SetScript("OnEvent",function(_,event,a)
             button(panel,16,48,242,"Settings and personal data",settings)
             button(panel,16,83,242,"Confirmed purchases",history)
             label(panel,16,127,520,"The guide compares per-item drops and explains Salvager, fees and samples.")
+            B.tooltipSwitch(panel,16,151)
         end)
         B.watchQueries();B.watchSnapshot()
     elseif event=="AUCTION_HOUSE_SHOW" then

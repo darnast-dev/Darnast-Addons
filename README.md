@@ -4,17 +4,17 @@ Auction house, crafting and gold tracking tools for **WoW Forever**. Choose an a
 
 | Download on CurseForge | What it does | Source |
 | --- | --- | --- |
-| [Better Price Tracker](https://www.curseforge.com/wow/addons/better-price-tracker) | See price history, supply and estimated demand. | [2.6.1](Darnast_BetterPriceTracker/) |
-| [High Frequency Tracker](https://www.curseforge.com/wow/addons/high-frequency-tracker) | Follow five-minute price and supply changes. | [1.10.1](Darnast_HFVP/) |
-| [AH Bottom Tabs Wrapper](https://www.curseforge.com/wow/addons/ah-bottom-tabs-wrapper) | Wrap extra Auction House tabs under Buy so they stay clear of nearby windows. | [1.0.2](Darnast_AHBottomTabsWrapper/) |
+| [Better Price Tracker](https://www.curseforge.com/wow/addons/better-price-tracker) | See price history, supply and estimated demand. | [2.7.0](Darnast_BetterPriceTracker/) |
+| [High Frequency Tracker](https://www.curseforge.com/wow/addons/high-frequency-tracker) | Follow five-minute price and supply changes. | [1.11.0](Darnast_HFVP/) |
+| [AH Bottom Tabs Wrapper](https://www.curseforge.com/wow/addons/ah-bottom-tabs-wrapper) | Wrap extra Auction House tabs under Buy so they stay clear of nearby windows. | [1.1.0](Darnast_AHBottomTabsWrapper/) |
 | [Better Buy](https://www.curseforge.com/wow/addons/better-buy-auction-house-watchlist) | Watch items and set a maximum buy price. | [2.2.3](Darnast_BetterBuy/) |
-| [Better Disenchanting Sniper](https://www.curseforge.com/wow/addons/better-disenchanting-sniper) | Estimate the value of disenchanting auction gear. | [1.6.1](Darnast_BetterDisenchantingSniper/) |
-| [Better Professions](https://www.curseforge.com/wow/addons/better-professions) | Check recipe costs and potential profit. | [1.2.2](Darnast_BetterProfessions/) |
+| [Better Disenchanting Sniper](https://www.curseforge.com/wow/addons/better-disenchanting-sniper) | Estimate the value of disenchanting auction gear. | [1.7.0](Darnast_BetterDisenchantingSniper/) |
+| [Better Professions](https://www.curseforge.com/wow/addons/better-professions) | Check recipe costs and potential profit. | [1.3.0](Darnast_BetterProfessions/) |
 | [Simple ROI](https://www.curseforge.com/wow/addons/simple-roi-for-auctionator) | Show return on crafting cost in Auctionator. | [1.0.1](Darnast_SimpleROI/) |
 | [My Last Sold on AH](https://www.curseforge.com/wow/addons/my-last-sold-on-ah) | Hold Shift, Alt or Ctrl to see your last sale per unit with coin icons. Choose the key in `/mlsah`. | [1.0.2](Darnast_MyLastSoldOnAH/) |
 | [Gold Session Tracker](https://www.curseforge.com/wow/addons/gold-session-tracker) | Track the change in your gold during a session. | [1.0.1](Darnast_GoldSessionTracker/) |
 
-**Better Price Tracker** can use a separate [Windows recorder](https://github.com/darnast-dev/Better-Price-Tracker-Recorder) for hourly data while the game is closed. The recorder is optional and has its own MIT licence. [Setup and download verification](https://recorder-for-better-price-tracker-by-darnast.vercel.app/).
+**Better Price Tracker** offers a [manual market history ZIP](https://recorder-for-better-price-tracker-by-darnast.vercel.app/#manual) and a [Lua API for other addons](Darnast_BetterPriceTracker/API.md). It can use a separate [Windows recorder](https://github.com/darnast-dev/Better-Price-Tracker-Recorder) for hourly data while the game is closed. The recorder is optional and has its own MIT licence. [Setup and download verification](https://recorder-for-better-price-tracker-by-darnast.vercel.app/).
 
 **Simple ROI** requires [Auctionator](https://www.curseforge.com/wow/addons/auctionator). Install it separately.
 

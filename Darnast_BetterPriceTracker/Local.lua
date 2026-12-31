@@ -16,10 +16,10 @@ local function count(h,n)
     total=total+n
     if not oldest or h<oldest then oldest=h end
 end
-local function trim(now)
+local function trim(now,needed,protect)
     -- Discard whole hours across markets rather than arbitrarily dropping
     -- half of one scan. Never let a current-hour flood grow past the cap.
-    while oldest and (oldest<now-719 or (total>=limit and oldest<now)) do
+    while oldest and (oldest<now-719 or (total+(needed or 1)>limit and oldest<(protect or now))) do
         for key,hours in pairs(history) do
             hours[oldest]=nil
             if not next(hours) then history[key]=nil end
@@ -147,39 +147,128 @@ local function detail(arg,commodity)
     if quantity and quantity(arg)~=book.q then return end
     if save(market(),id,D.now(),book.q,book.low,commodity and average(book) or nil) then P.changed(id) end
 end
-local function browse()
-    if not (A.GetBrowseResults and A.HasFullBrowseResults and A.HasFullBrowseResults()) then return end
-    local key,t,all=market(),D.now(),{}
-    for _,r in ipairs(A.GetBrowseResults() or {}) do
-        local id=r.itemKey and r.itemKey.itemID
-        if positive(id) and positive(r.totalQuantity) then
+local lastScan,reading,pricing,summary,observing
+function P.localScanStatus()
+    if P.db.source=="tsm" then return "Local scans paused in TSM mode. Select /bpt source local before scanning." end
+    local note=lastScan or "No completed local scan this session. Keep the AH open until the scan finishes."
+    if P.db.source=="companion" then note=note.." Imported hides local scans. Use /bpt source local."
+    elseif P.db.source=="auto" and P.imported then note=note.." Auto can prefer recent imports. Use /bpt source local for scans." end
+    return note
+end
+
+-- Commit in one pass after every batch has been read and priced. Never
+-- expose a partial scan if the buffer expires or the source changes.
+local function commit(all,key,t,label,scan)
+    if P.db.source=="tsm" then return end
+    local h,now=P.hour(t),P.hour()
+    if h<now-719 or h>now then return end
+    local existing=history[key] and history[key][h]
+    local needed,prices=0,0
+    for id,b in pairs(all) do
+        if not b.invalid then
+            if not (existing and existing[id]) then needed=needed+1 end
+            if b.low then prices=prices+1 end
+        end
+    end
+    if needed+(byHour[h] or 0)>limit then
+        lastScan=label.." exceeds the local history limit."
+        return
+    end
+    trim(now,needed,h)
+    if total+needed>limit then lastScan="Local history full. Try again next hour." return end
+    local dirty=false
+    for id,b in pairs(all) do
+        if not b.invalid then dirty=save(key,id,t,b.q,b.low,b.weighted,scan) or dirty end
+    end
+    local count=prices==1 and "1 item with a buyout" or (prices.." items with buyouts")
+    lastScan=label.."   /   "..count.."   /   "..key
+    if dirty then P.changed() end
+end
+local function browseRows(rows,key,t,fromScan)
+    if type(rows)~="table" or #rows==0 then return end
+    local all={}
+    for _,r in ipairs(rows) do
+        if type(r)~="table" then return end
+        local id=type(r.itemKey)=="table" and r.itemKey.itemID
+        if r.totalQuantity~=0 then
+            if not (positive(id) and positive(r.totalQuantity)) then return end
             local row=all[id] or {q=0}
             all[id]=row
             row.q=row.q+r.totalQuantity
             if positive(r.minPrice) then row.low=math.min(row.low or r.minPrice,r.minPrice) end
         end
     end
-    local dirty=false
-    for id,r in pairs(all) do dirty=save(key,id,t,r.q,r.low) or dirty end
-    if dirty then P.changed() end
+    if not next(all) then return end
+    commit(all,key,t,fromScan and "Auctionator summary" or "AH browse",fromScan)
+    return true
+end
+local function browse()
+    if not (A.GetBrowseResults and A.HasFullBrowseResults and A.HasFullBrowseResults()) then return end
+    local key=market()
+    local scan=summary and summary.key==key and summary
+    local rows=A.GetBrowseResults()
+    if browseRows(rows,key,scan and scan.t or D.now(),not not scan) and scan then scan.captured=#rows end
 end
 
--- Auctionator Full Scan uses the client's replicate buffer. Read it in
--- batches and invalidate unfinished work on replacement or AH close.
+-- Auctionator processes its summary in pages. On some clients the final
+-- browse buffer is unavailable by the time the last page arrives. Read the
+-- completed array as a fallback, never the addon's undated price database.
+local function observeAuctionator()
+    local a=Auctionator
+    if observing or type(a)~="table" or type(a.IncrementalScan)~="table" then return end
+    local bus,events=a.EventBus,a.IncrementalScan.Events
+    if type(bus)~="table" or type(bus.Register)~="function" or type(events)~="table"
+        or not (events.ScanStart and events.ScanComplete and events.ScanFailed) then return end
+    local function receive(event,rows)
+        if P.db.source=="tsm" then return end
+        if event==events.ScanStart then
+            summary={key=market(),t=D.now()}
+            lastScan="Auctionator summary in progress. Keep the AH open."
+        elseif summary and event==events.ScanFailed then
+            summary=nil
+            lastScan="Auctionator summary interrupted. Keep the AH open until completion."
+        elseif summary and event==events.ScanComplete then
+            local scan=summary
+            summary=nil
+            if scan.key~=market() then
+                lastScan="Auctionator summary completed for another AH. Check the source and faction."
+            elseif not scan.captured or (type(rows)=="table" and #rows>scan.captured) then
+                if not browseRows(rows,scan.key,scan.t,true) then lastScan="No usable Auctionator summary rows." end
+            end
+        end
+    end
+    local listener={}
+    function listener:ReceiveEvent(event,rows)
+        -- A changed third-party event format must not break its scan.
+        if not pcall(receive,event,rows) then summary=nil lastScan="Auctionator summary format unavailable." end
+    end
+    observing=pcall(bus.Register,bus,listener,{events.ScanStart,events.ScanComplete,events.ScanFailed})
+end
+
+-- The replicate buffer is only safe to read while the AH remains open.
+-- Once copied, finish the pricing batches even if the player closes it.
 local generation=0
-function P.cancelLocalScan() generation=generation+1 end
+function P.cancelLocalScan()
+    generation=generation+1
+    if reading or pricing or summary then lastScan="Local scan cancelled." end
+    reading,pricing,summary=nil,nil,nil
+end
 local function replicate()
     generation=generation+1
+    reading,pricing=nil,nil
     if not (A.GetNumReplicateItems and A.GetReplicateItemInfo) then return end
     local token,size,key,t=generation,A.GetNumReplicateItems(),market(),D.now()
-    if not positive(size) then return end
-    local all,i,cursor,dirty={},0
+    if not positive(size) then lastScan="Empty AH scan buffer." return end
+    reading=true
+    lastScan="Reading AH scan. Keep the AH open."
+    local all,i,cursor={},0
     local function finish()
-        if generation~=token or market()~=key then return end
+        if generation~=token then return end
         for _=1,120 do
             local id,b=next(all,cursor)
             if not id then
-                if dirty then P.changed() end
+                pricing=nil
+                commit(all,key,t,"AH full scan",true)
                 return
             end
             cursor=id
@@ -189,17 +278,26 @@ local function replicate()
                     local info=A.GetItemKeyInfo(A.MakeItemKey(id))
                     commodity=info and info.isCommodity
                 end
-                local w=commodity and average(b) or nil
-                dirty=save(key,id,t,b.q,b.low,w,true) or dirty
+                b.weighted=commodity and average(b) or nil
+                b.levels=nil
             end
         end
         C_Timer.After(.01,finish)
     end
     local function collect()
-        if generation~=token or market()~=key or A.GetNumReplicateItems()~=size then return end
+        if generation~=token then return end
+        if market()~=key or A.GetNumReplicateItems()~=size then
+            reading=nil
+            lastScan="AH scan interrupted. Market or results changed."
+            return
+        end
         local stop=math.min(size,i+500)
         while i<stop do
             local _,_,q,_,_,_,_,_,_,buyout,_,_,_,_,_,_,id=A.GetReplicateItemInfo(i)
+            if not positive(id) and A.GetReplicateItemLink then
+                local link=A.GetReplicateItemLink(i)
+                if type(link)=="string" then id=tonumber(link:match("item:(%d+)")) end
+            end
             if positive(id) then
                 local b=all[id] or {q=0,units=0,levels={}}
                 all[id]=b
@@ -208,7 +306,11 @@ local function replicate()
             end
             i=i+1
         end
-        if i<size then C_Timer.After(.01,collect) else finish() end
+        if i<size then C_Timer.After(.01,collect) else
+            reading,pricing=nil,true
+            lastScan="Pricing completed AH scan."
+            finish()
+        end
     end
     collect()
 end
@@ -233,6 +335,7 @@ function P.startLocal()
     trim(now)
     if not A then return end
     active=market()
+    observeAuctionator()
     frame=CreateFrame("Frame")
     D.register(frame,[[AUCTION_HOUSE_SHOW AUCTION_HOUSE_CLOSED
         AUCTION_HOUSE_BROWSE_RESULTS_UPDATED AUCTION_HOUSE_BROWSE_RESULTS_ADDED
@@ -241,8 +344,16 @@ function P.startLocal()
     local closed=false
     frame:SetScript("OnEvent",function(_,event,arg)
         if event=="AUCTION_HOUSE_SHOW" or event=="AUCTION_HOUSE_CLOSED" then
-            generation=generation+1
             closed=event=="AUCTION_HOUSE_CLOSED"
+            if reading then
+                generation=generation+1
+                reading=nil
+                lastScan="AH scan interrupted. Keep the AH open until all results are read."
+            end
+            if not closed then
+                observeAuctionator()
+                if summary and summary.key~=market() then summary=nil end
+            end
             local key=market()
             if key~=active then active=key P.changed() end
         elseif closed or P.db.source=="tsm" then return

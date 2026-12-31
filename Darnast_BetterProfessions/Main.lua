@@ -1,5 +1,6 @@
 local _,P=...
 local D=DarnastAddons
+local ru=P.ru
 local events=CreateFrame("Frame")
 local list,scroll,db
 local icons={}
@@ -86,21 +87,30 @@ local function paint(row,node)
     end
     local count=row.Count and row.Count:IsShown() and row.Count:GetStringWidth() or 0
     local lock=row.LockedIcon and row.LockedIcon:IsShown() and row.LockedIcon:GetWidth() or 0
+    local available=row:GetWidth()-(skill and skill:GetWidth() or 26)-count-10-shift-lock
     local reserved=0
     if db.scan then
         local result=P.forRecipe(info.recipeID)
         if result~=nil then
             s.profit=s.profit or D.text(row,0,0,106,"","GameFontHighlightSmall","RIGHT")
-            s.profit:SetText(result and P.money(result.profit) or "|cffaaaaaaN/A|r")
-            local width=math.ceil(s.profit:GetStringWidth())+3
+            local measure=s.profit.GetUnboundedStringWidth or s.profit.GetStringWidth
+            s.profit:SetText(P.rowValue(result))
+            local width=math.ceil(measure(s.profit))+3
+            -- Prefer coin icons. Switch to compact amounts for narrow rows.
+            -- Full values and the recipe name remain available on hover.
+            if result and db.display=="both" and available-width<115 then
+                s.profit:SetText(P.rowValue(result,true))
+                width=math.ceil(measure(s.profit))+3
+            end
+            width=math.min(width,math.max(1,available-25))
             s.profit:SetWidth(width)
             s.profit:ClearAllPoints()
-            s.profit:SetPoint("RIGHT",row,"RIGHT",-lock-3,0)
+            s.profit:SetPoint("RIGHT",row,"RIGHT",-lock-count-3,0)
             s.profit:Show()
             reserved=width+5
         end
     end
-    local room=row:GetWidth()-(skill and skill:GetWidth() or 26)-count-10-shift-lock-reserved
+    local room=available-reserved
     if reserved>0 then room=math.max(20,room) end
     if (shift>0 or reserved>0) and room>0 and label:GetWidth()>room then
         s.width=label:GetWidth()
@@ -179,27 +189,53 @@ local function options(panel)
             status()
         end)
     end
-    option("enabled",48,"Show icons beside recipe names")
-    option("scan",80,"Show manual profit buttons and estimates")
-    D.text(panel,16,126,75,"Status","GameFontNormal")
-    settingsStatus=D.text(panel,93,126,399,"","GameFontHighlight")
+    option("enabled",48,ru and "Значки рядом с названиями рецептов" or "Show icons beside recipe names")
+    D.text(panel,16,120,102,ru and "В списке" or "Recipe list","GameFontNormal")
+    local choices={}
+    local function choice(key,x,width,title)
+        local b=CreateFrame("CheckButton",nil,panel,"UIRadioButtonTemplate")
+        b:SetPoint("TOPLEFT",x,-117)
+        if b.SetHitRectInsets then b:SetHitRectInsets(0,-width,0,0) end
+        b:SetChecked(db.display==key)
+        choices[key]=b
+        D.text(panel,x+20,120,width,title)
+        b:SetScript("OnClick",function()
+            db.display=key
+            for mode,button in pairs(choices) do button:SetChecked(mode==key) end
+            if scroll and P.visible() then repaint() end
+        end)
+    end
+    choice("both",116,130,ru and "Прибыль (ROI)" or "Profit (ROI)")
+    choice("profit",272,100,ru and "Прибыль" or "Profit")
+    choice("roi",402,70,"ROI")
+    option("scan",80,ru and "Ручная проверка прибыли и оценки" or "Show manual profit buttons and estimates")
+    D.text(panel,16,153,75,ru and "Статус" or "Status","GameFontNormal")
+    settingsStatus=D.text(panel,93,153,399,"","GameFontHighlight")
     panel:HookScript("OnShow",status)
     status()
     local function note(y,text)
         D.text(panel,16,y,500,text,"GameFontHighlightSmall")
     end
-    D.text(panel,16,167,470,"Manual profit checks","GameFontNormalLarge")
-    note(194,"Open both windows. Favorites checks starred recipes. All checks this profession.")
-    note(214,"Checks include learned recipes off screen. Closing either window cancels.")
-    note(234,"Both Better Buy tabs and combat cancel a check. Click again to restart.")
-    note(254,"The wheel replaces the active button. Results stay until rechecked or reloaded.")
-    note(274,"Blank means unchecked. N/A means a reliable estimate was unavailable.")
-    D.text(panel,16,310,470,"Reading the rows","GameFontNormalLarge")
-    note(337,"Profit uses minimum yield, less 5% and all materials. Green gain, red loss.")
-    note(357,"We average up to 200 cheap units by quantity and skip isolated low prices.")
-    note(377,"Visit your vendor for discounted vial prices. Revisit when discounts change.")
-    note(397,"Auctionator is separate. Its prices never fill missing values here.")
-    note(417,"Shift-hover a recipe for the crafted item and any installed item charts.")
+    D.text(panel,16,191,470,ru and "Проверка прибыли" or "Manual profit checks","GameFontNormalLarge")
+    note(218,ru and "Откройте профессию и аукцион. Favorites — избранное, All — все рецепты."
+        or "Open both windows. Favorites checks starred recipes. All checks this profession.")
+    note(238,ru and "Бой, закрытие окна или переход в Better Buy прерывают проверку."
+        or "Closing either window, combat or switching to Better Buy cancels the check.")
+    note(258,ru and "Пусто — нет проверки. Наведите на N/A, чтобы узнать причину."
+        or "Blank means unchecked. Hover N/A for the reason and any missing reagent.")
+    note(278,ru and "Для цен на колбы откройте окно торговца и повторите проверку."
+        or "Visit a supply vendor to learn vial prices, then check again. No purchase needed.")
+    D.text(panel,16,311,470,ru and "Значения" or "Reading the rows","GameFontNormalLarge")
+    note(338,ru and "Прибыль учитывает минимальный выход, комиссию 5% и все реагенты."
+        or "Profit uses minimum yield, less 5% and all materials. Green gain, red loss.")
+    note(358,ru and "ROI — прибыль в процентах от стоимости реагентов."
+        or "ROI is profit as a percentage of the adjusted material cost.")
+    note(378,ru and "Наведите на рецепт для просмотра прибыли и оценок продаж за сутки."
+        or "Hover a checked recipe for exact values and estimated daily sales when available.")
+    note(398,ru and "Для оценок продаж нужны данные Better Price Tracker by Darnast."
+        or "Sales estimates require matching data from Better Price Tracker by Darnast.")
+    note(418,ru and "Удерживайте Shift для просмотра предмета и графиков."
+        or "Shift-hover a recipe for the crafted item and any installed item charts.")
 end
 
 events:RegisterEvent("PLAYER_LOGIN")
@@ -211,6 +247,7 @@ events:SetScript("OnEvent",function(self,event,name)
         P.db=db
         if db.enabled==nil then db.enabled=true end
         if db.scan==nil then db.scan=true end
+        if db.display~="profit" and db.display~="roi" then db.display="both" end
         db.vendors=db.vendors or {}
         local key=UnitGUID("player") or (GetRealmName().."/"..UnitName("player"))
         db.vendors[key]=db.vendors[key] or {}
@@ -225,6 +262,13 @@ events:SetScript("OnEvent",function(self,event,name)
         if name=="Blizzard_Professions" or event=="TRADE_SKILL_SHOW" then attach() end
     elseif event=="MERCHANT_SHOW" or event=="MERCHANT_UPDATE" then
         P.merchant()
+        -- Some item IDs and links arrive after MERCHANT_SHOW on a cold client.
+        -- Re-read the visible vendor once. Never persist a stale slot index.
+        if event=="MERCHANT_SHOW" and C_Timer and C_Timer.After then
+            C_Timer.After(.5,function()
+                if MerchantFrame and MerchantFrame:IsShown() then P.merchant() end
+            end)
+        end
     elseif event=="MODIFIER_STATE_CHANGED" then
         if name=="LSHIFT" or name=="RSHIFT" then P.modifier() end
     elseif event=="AUCTION_HOUSE_SHOW" then

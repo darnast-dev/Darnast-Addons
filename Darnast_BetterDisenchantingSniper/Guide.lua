@@ -1,4 +1,4 @@
--- Read-only guide and receipts. No auction or purchase calls here.
+-- Guide, tooltip setting and receipts. No auction or purchase calls here.
 local _,B=...
 local D=DarnastAddons
 local function text(p,x,y,w,s,gold)
@@ -96,7 +96,7 @@ local function guide(f)
         elseif q==2 then note="Potential extra dust or essence" end
         line("Arcane Salvager    /    "..note,true)
         line("- Shared Arcane Salvager assumes free access. Leave it off for normal yields. Buying your own costs extra.")
-        line("- Shift-hover marks suitable gear and checks Boosted Disenchanting independently of the scan setting.")
+        line("- With Shift-hover enabled, inspect gear and check Boosted Disenchanting independently of the scan setting.")
         line("- The model adds 1 unit on half of green dust or essence rolls. A bonus is never guaranteed.")
         line("- No extra shards or crystals assumed. Rare and epic gear use the same estimates with either setting.")
         line("Item levels and types    /    Community estimates, no confirmed cutoff",true)
@@ -109,6 +109,8 @@ local function guide(f)
         line("- Arcane Salvager (140 to place) provides the disenchanting effect. Check for Boosted Disenchanting.")
         line("- Arcane Forge (300 to place) enables recipes. Both grant the Lute benefit. No Salvager bonus listed for Forge.")
         line("Buying and prices",true)
+        line("- Scanning continues until stopped. Checked counts browse results. Leads must still pass live checks.")
+        line("- Top rejection shows which rule rejects the most results. Repeated listings can appear on later pages.")
         line("- Amber rows are leads. Click to recheck for free. Only Buy or Alt + wheel down sends a real order.")
         line("- One order at a time. Alt + wheel up starts or refreshes scanning. Stop clears the live list.")
         line("- Green = verified. Alt + wheel down buys the top row only when marked BUY. AH busy or Checking means wait.")
@@ -191,7 +193,8 @@ function B.guide(onHide)
     if not B.guideFrame then
         local f=window(800,532)
         B.guideFrame=f
-        text(f,18,18,640,"BDS    /    Drop guide and settings     |cffa7d3dcPreview only. Scan filters stay unchanged.|r",true)
+        text(f,18,18,465,"BDS   /   Drop guide and settings    |cffa7d3dcPreview leaves filters unchanged.|r",true)
+        f.itemTooltips=B.tooltipSwitch(f,497,12)
         guide(f)
         f:SetScript("OnHide",onHide)
     end

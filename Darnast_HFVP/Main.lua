@@ -25,14 +25,43 @@ local function store()
     db.data[key]=db.data[key] or {}
     return db.data[key]
 end
+-- One short line on the main item tooltip. Never edit another addon's lines
+-- or issue AH queries while drawing a tooltip.
+local hinted
+local function refreshHint()
+    local tip=GameTooltip
+    if tip and tip:IsShown() and not (tip.IsForbidden and tip:IsForbidden())
+        and tip.RefreshDataNextUpdate then tip:RefreshDataNextUpdate() end
+end
+local function addHint(tip,data)
+    if tip~=GameTooltip or hinted or not db.watchHint or tip:IsForbidden() then return end
+    local id=data and data.id
+    if issecretvalue and issecretvalue(id) then return end
+    if not id then
+        local _,link=tip:GetItem()
+        if type(link)~="string" or (issecretvalue and issecretvalue(link)) then return end
+        id=tonumber(link:match("item:(%d+)"))
+    end
+    if type(id)~="number" or id<1 or db.watch[id] then return end
+    local market=db.data[D.market()]
+    local series=market and market[id]
+    if series and next(series) then return end
+    local key=db.watchKey
+    if key=="" or bindPending then key="/hf"
+    else key=key:gsub("ALT%-","Alt+"):gsub("CTRL%-","Ctrl+"):gsub("SHIFT%-","Shift+") end
+    hinted=id
+    tip:AddLine(key.." to track  /  "..(db.auto and "5m with AH open" or "Checks off in /hf"),1,.82,.35)
+end
 local function record(id,t,q,p,depth)
     local row=H.put(store(),id,t,q,p,depth)
+    if row and hinted==id then refreshHint() end
     -- Searches for other items do not change the visible hover chart.
     dirty=dirty or id==prevID
     return row
 end
 local function saveBatch(set,dest,t)
     for id,v in pairs(set) do H.put(dest,id,t,v[1],v[2]) end
+    if hinted and set[hinted] then refreshHint() end
     dirty=dirty or set[prevID]~=nil
 end
 local function browse(results)
@@ -213,7 +242,7 @@ local function tick()
 end
 local function hoveredItem()
     local t=GameTooltip
-    if not t or not t:IsShown() then return end
+    if not t or (t.IsForbidden and t:IsForbidden()) or not t:IsShown() then return end
     if t.GetItem then
         local ok,_,link=pcall(t.GetItem,t)
         if ok and type(link)=="string" and not (issecretvalue and issecretvalue(link)) then
@@ -240,6 +269,7 @@ function D.watch(id)
         db.watch[id]=true
     end
     cycle,dirty=nil,true
+    if db.watchHint and hoveredItem()==id then refreshHint() end
     if refreshList then refreshList(db.watch[id] and id) end
     notify(D.name(id)..(db.watch[id] and (db.auto and " added to five-minute checks." or " added. Enable checks in /hf.") or " removed."))
 end
@@ -264,6 +294,7 @@ local function bind()
         end
     end
     showKey()
+    if hinted then refreshHint() end
 end
 local function keySettings(p)
     local function finish(key)
@@ -357,14 +388,22 @@ local function options(p)
     D.button(p,183,102,30,"-",function() adjust(-1) end)
     D.button(p,262,102,30,"+",function() adjust(1) end)
     adjust(0)
-    local function check(y,checked,text,fn)
+    local function check(x,width,checked,text,fn)
         local c=CreateFrame("CheckButton",nil,p,"UICheckButtonTemplate")
-        c:SetPoint("TOPLEFT",12,-y)
+        c:SetPoint("TOPLEFT",x,-127)
         c:SetChecked(checked)
         c:SetScript("OnClick",function(self) fn(self:GetChecked() and true or false) end)
-        D.text(p,48,y+9,515,text)
+        D.text(p,x+36,136,width,text)
     end
-    check(127,db.auto,"Check watched items every five minutes while the AH is open",function(on) db.auto=on cycle,expected=nil,nil end)
+    check(12,245,db.auto,"Check watched items every 5 min at AH",function(on)
+        db.auto=on
+        cycle,expected=nil,nil
+        if hinted then refreshHint() end
+    end)
+    check(302,216,db.watchHint,"Show watch hint on tooltips",function(on)
+        db.watchHint=on
+        if hinted or (on and hoveredItem()) then refreshHint() end
+    end)
     D.text(p,48,156,520,"Checks pause in Better Buy. Busy markets can leave gaps.","GameFontDisableSmall")
     keySettings(p)
     local title=D.text(p,16,237,280,"","GameFontNormal")
@@ -733,6 +772,7 @@ end
 local function init()
     Darnast_HFVPDB=Darnast_HFVPDB or {data={},hours=1,auto=true,watch={}}
     db=Darnast_HFVPDB
+    db.watchHint=db.watchHint~=false
     if db.hoverModifier~="ALT" and db.hoverModifier~="CTRL" then db.hoverModifier="SHIFT" end
     D.trackerPlacement.register("fast",db,WIDTH,HEIGHT)
     db.hours=math.max(1,math.min(5,math.floor(tonumber(db.hours) or 1)))
@@ -755,6 +795,11 @@ local function init()
         if id then D.watch(id) else notify("Hover an item to toggle five-minute checks.") end
     end)
     bind()
+    if GameTooltip and TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall
+        and Enum and Enum.TooltipDataType then
+        GameTooltip:HookScript("OnTooltipCleared",function() hinted=nil end)
+        TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item,addHint)
+    end
     f:RegisterEvent("PLAYER_REGEN_ENABLED")
     settings=D.options("High Frequency Tracker",options)
     SLASH_DARNASTHF1="/hf"

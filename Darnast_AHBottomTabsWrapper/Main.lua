@@ -11,6 +11,8 @@ local watched, seen, tabs = {}, {}, {}
 local rows, raised = {}, {}
 local auction, library, queued, placing, wrapped
 local layout
+local discovery
+local external, rootCount, sweeps = {}, nil, 0
 
 local function request()
     if queued or placing or not auction or not auction:IsVisible() then return end
@@ -99,6 +101,107 @@ local function addList(list)
     end
 end
 
+-- Look for buttons attached to the tab strip, not just names registered
+-- by particular addons. A tab host can itself be anchored to another tab.
+-- Never inspect protected frames or move controls in the AH content area.
+local function usable(frame)
+    return frame and frame.IsVisible and not (frame.IsForbidden and frame:IsForbidden())
+        and not (frame.IsProtected and frame:IsProtected()) and frame:IsVisible()
+end
+
+local function stripAnchor(frame, ah)
+    for i=1,8 do
+        if not frame.GetPoint or (frame.GetNumPoints and frame:GetNumPoints()==0) then break end
+        local point, relative, from = frame:GetPoint(1)
+        if issecretvalue and (issecretvalue(point) or issecretvalue(relative) or issecretvalue(from)) then break end
+        if not point or not relative or not from then break end
+        if relative == ah then
+            if from:find("BOTTOM",1,true) then return ah end
+            break
+        end
+        if seen[relative] then return relative end
+        if relative == UIParent or relative == frame or not usable(relative) then break end
+        frame = relative
+    end
+end
+
+local function customTab(button, ah, buy, baseline, scale, inside)
+    if button.GetNumPoints and button:GetNumPoints()==0 then return end
+    local alpha = button:GetAlpha()
+    if button.GetEffectiveAlpha then alpha = button:GetEffectiveAlpha() end
+    if (issecretvalue and issecretvalue(alpha)) or alpha <= 0 then return end
+    local anchor = stripAnchor(button, ah)
+    if not anchor and not inside then return end
+    local ratio = button:GetEffectiveScale() / scale
+    local h, w, top = button:GetHeight(), button:GetWidth(), button:GetTop()
+    if issecretvalue and (issecretvalue(h) or issecretvalue(w) or issecretvalue(top)) then return end
+    if not top then return end
+    h, w, top = h*ratio, w*ratio, top*ratio
+    local ref = buy:GetHeight()*buy:GetEffectiveScale()/scale
+    if w < 16 or h < ref*.5 or h > ref*1.65 then return end
+    local point, relative, from = button:GetPoint(1)
+    if issecretvalue and (issecretvalue(point) or issecretvalue(relative) or issecretvalue(from)) then return end
+    if not point or not from then return end
+    if watched[button] and point == "TOPLEFT" and relative == buy and from == "TOPLEFT" then
+        -- Our own anchor on a wrapped row is below the original baseline.
+        return true
+    end
+    local close = math.abs(top - baseline) <= 8
+    if not close and anchor and anchor ~= ah then
+        local y = anchor:GetTop()
+        if issecretvalue and issecretvalue(y) then return end
+        close = y and math.abs(top - y*anchor:GetEffectiveScale()/scale) <= 8
+    end
+    if not close then return end
+    -- A skinned or icon-only tab may have no text. Anonymous plain buttons
+    -- need both a label and a tab-style attachment to qualify.
+    local name = button:GetName()
+    if (name and (name:match("[Tt][Aa][Bb]$") or name:match("[Tt][Aa][Bb][^a-z]")))
+        or button.tabHeader or button.tabID
+        or (button.LeftActive and button.RightActive)
+        or (button.LeftDisabled and button.RightDisabled) then return true end
+    local text = button:GetText()
+    if issecretvalue and issecretvalue(text) then return end
+    if not anchor or not text or text == "" or w < h then return end
+    return (anchor ~= ah and point:find("LEFT",1,true) and from:find("RIGHT",1,true))
+        or (point == "TOPLEFT" and from == "BOTTOMLEFT")
+        or (anchor ~= ah and relative == button:GetParent() and from == "TOPLEFT")
+end
+
+-- Some addons put their buttons or tab hosts straight on UIParent.
+-- Cache only the roots attached to the AH, so normal tab clicks and
+-- resize hooks do not keep walking unrelated interface windows.
+local function attachedRoots(ah)
+    local count = UIParent:GetNumChildren()
+    if count ~= rootCount then
+        rootCount = count
+        wipe(external)
+        for _, child in ipairs({UIParent:GetChildren()}) do
+            if child ~= ah and not seen[child] and usable(child) then
+                local ok, anchor = pcall(stripAnchor,child,ah)
+                if ok and anchor then external[#external+1]=child end
+            end
+        end
+    end
+    return external
+end
+
+local function discover(parent, ah, buy, baseline, scale, depth)
+    if not parent.GetChildren then return end
+    local children = parent == UIParent and attachedRoots(ah) or {parent:GetChildren()}
+    for _, child in ipairs(children) do
+        if child ~= ah and not seen[child] and usable(child) then
+            if child:IsObjectType("Button") then
+                local ok, tab = pcall(customTab,child,ah,buy,baseline,scale,parent ~= UIParent)
+                if ok and tab then add(child) end
+            elseif depth > 0 and child:GetNumChildren() > 0
+                and (parent ~= UIParent or stripAnchor(child,ah)) then
+                discover(child, ah, buy, baseline, scale, depth-1)
+            end
+        end
+    end
+end
+
 local function collect(ah, buy)
     wipe(tabs)
     wipe(seen)
@@ -152,8 +255,7 @@ layout = function()
     -- TSM temporarily collapses the original window while its own UI is up.
     if not ah or not ah:IsVisible() or ah:GetScale() < 0.05 or InCombatLockdown() then return end
     local buy = ah.BuyTab or (ah.Tabs and ah.Tabs[1])
-    if not buy or (buy.IsForbidden and buy:IsForbidden()) then return end
-    collect(ah, buy)
+    if not buy or (buy.IsForbidden and buy:IsForbidden()) or not buy:IsVisible() then return end
     local scale = ah:GetEffectiveScale()
     local left, first, top = ah:GetLeft(), buy:GetLeft(), buy:GetTop()
     if not left or not first or not top or scale <= 0 then return end
@@ -161,6 +263,10 @@ layout = function()
     local baseline = top * buy:GetEffectiveScale() / scale
     local available = ah:GetWidth() - (origin - left) - RIGHT_INSET
     if available <= 0 then return end
+    collect(ah, buy)
+    discover(ah, ah, buy, baseline, scale, 4)
+    -- Include independently parented tabs only if anchored to this AH.
+    if UIParent then discover(UIParent, ah, buy, baseline, scale, 1) end
     if not wrapped and fits(origin, baseline, available, scale) then return end
     wrapped = true
 
@@ -187,18 +293,41 @@ layout = function()
     stackRows()
 end
 
+local function stopDiscovery()
+    if discovery then discovery:Cancel() discovery=nil end
+    rootCount, sweeps = nil, 0
+    wipe(external)
+end
+
+local function opened()
+    -- No Auction House queries. Recheck while visible for third-party
+    -- controls created well after the normal opening events.
+    if not discovery and C_Timer.NewTicker and auction:IsVisible() then
+        discovery=C_Timer.NewTicker(1,function()
+            -- An existing external button may be shown or re-anchored
+            -- without changing the number of UIParent children.
+            sweeps=(sweeps+1)%5
+            if sweeps==0 then rootCount=nil end
+            request()
+        end)
+    end
+    request()
+end
+
 local function attach()
     local ah = AuctionHouseFrame
     if not ah or (ah.IsForbidden and ah:IsForbidden()) then return end
     if auction ~= ah then
+        stopDiscovery()
         auction = ah
         wrapped = false
-        ah:HookScript("OnShow", request)
+        ah:HookScript("OnShow", opened)
+        ah:HookScript("OnHide", stopDiscovery)
         ah:HookScript("OnSizeChanged", request)
         hooksecurefunc(ah, "SetScale", request)
         if ah.SetDisplayMode then hooksecurefunc(ah, "SetDisplayMode", request) end
     end
-    request()
+    opened()
 end
 
 events:RegisterEvent("PLAYER_LOGIN")

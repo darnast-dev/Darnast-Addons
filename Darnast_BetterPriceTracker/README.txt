@@ -1,12 +1,36 @@
-BETTER PRICE TRACKER  2.6.1    /    Darnast    /    WoW Forever
+BETTER PRICE TRACKER  2.7.0    /    Darnast    /    WoW Forever
 
-Version 2.6.1 lets you choose Shift, Alt or Ctrl for the hover chart.
+Choose Shift, Alt or Ctrl for the hover chart.
 Shift remains the default. No recorder update is required.
 
 For EU or US RP and RP-PvP imports, use recorder 2.6.0 or later.
 The addon also works on its own. Keep your 2.x settings and history.
-For PvP and Normal, Daily history needs recorder 2.4.0 or later.
+For automatic daily history on PvP and Normal, use recorder 2.4.0 or later.
 Older 2.x recorders can still supply hourly data for those markets.
+
+NEW IN 2.7.0
+Manual snapshot without a desktop app
+https://recorder-for-better-price-tracker-by-darnast.vercel.app/#manual
+Choose your market and optionally an item ID for seven days of hourly
+history. Extract Darnast_BPTManual into _forever_\Interface\AddOns
+beside the main addon with WoW closed. Enable it, start WoW, select
+Auto or Imported, then open Daily history for completed days. Refresh by
+replacing only Darnast_BPTManual. If both are enabled, Darnast_BPTData
+from the recorder takes priority. The manual ZIP includes a snapshot
+and daily history for available base items. Estimated sales and the
+Demand map require the recorder. No personal API key is needed.
+Data by Umbral Market  https://umbralmarket.com/forever
+
+Auctionator users can select Auctionator lows on Daily history for
+completed daily minimums. No daily price becomes an hourly observation.
+For blank charts, use /bpt status to check your source and local scan.
+Choose Local AH and leave the AH open through the scan.
+
+Momentum shows a Slow Stochastic (14,3,3) for recent hourly prices.
+Near 100 means prices are near their recent high. Near 0 means they
+are near the low. This cannot predict a reversal. The first smoothed
+line needs 16 consecutive prices and the signal needs 18. Missing
+readings or a flat range can cause gaps. See API.md for Lua integration.
 
 FIRST SEARCH
 Extract Darnast_BetterPriceTracker into _forever_\Interface\AddOns.
@@ -182,7 +206,8 @@ the chart. Hold your chosen hover key for the compact graph.
 BUY AND DEMAND HEATMAPS
 Press H over an item. Open Price history or Buy. Demand uses imports.
 Shift-click or search to change the item without leaving the tab.
-Green means more favourable, red worse and amber typical. Grey means
+On Buy, green means cheaper asks and red means higher asks.
+On Demand, green means more estimated sales and red fewer. Grey means
 too little history. A gold border marks the current realm hour.
 Each column begins at the displayed hour. Hover for details. The top
 line lists up to three favourable times, spaced at least three hours

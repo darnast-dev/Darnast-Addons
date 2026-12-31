@@ -1,4 +1,4 @@
-High Frequency Tracker 1.10.1   |   Darnast addons   |   WoW Forever
+High Frequency Tracker 1.11.0   |   Darnast addons   |   WoW Forever
 
 INSTALL
 Exit WoW and copy Darnast_HFVP into World of Warcraft\_forever_\Interface\AddOns\
@@ -10,6 +10,12 @@ QUICK START
 Hover an herb, potion or flask. Shift+J toggles automatic checks. Open /hf
 for a custom shortcut, the watchlist and the number of hours to keep on
 screen. Leave the auction house open outside the Better Buy tabs.
+
+WATCH HINT
+Unwatched items with no readings in your market show a one-line hint
+on the item tooltip. It uses your watch shortcut or /hf if unbound.
+To hide it, open /hf and untick Show watch hint on tooltips. The hint
+starts enabled. Hiding it leaves the chart and automatic checks alone.
 
 HOVER CHART KEY
 Open /hf and choose Shift (default), Alt or Ctrl under Hover chart key.

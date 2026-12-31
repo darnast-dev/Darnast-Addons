@@ -41,6 +41,12 @@ local function detected()
     local group=rp and (pvp and "RP-PvP" or "RP") or (pvp and "PvP" or "Normal")
     return region.."-"..houses[group][side]
 end
+function P.sameMarket()
+    if not P.imported or P.db.market~=loadedMarket then return false end
+    local ok,key=pcall(detected)
+    return ok and key~=nil and key==P.marketKey
+        and not (D.open and D.side and D.side~=UnitFactionGroup("player"))
+end
 local function validSource(key)
     return key=="auto" or key=="companion" or key=="local"
 end
@@ -114,7 +120,7 @@ local function validate(t,now)
         or not integer(t.house,124) or not markets[t.region.."-"..t.house] then return false end
     if not P.marketKey then return false,"Choose an import market in /bpt settings, then /reload." end
     if t.region.."-"..t.house~=P.marketKey then
-        return false,"Ignored companion data for "..markets[t.region.."-"..t.house]..". Selected market is "..P.realm.."."
+        return false,(P.manual and "Ignored manual data for " or "Ignored companion data for ")..markets[t.region.."-"..t.house]..". Selected market is "..P.realm.."."
     end
     if type(t.prices)~="table" or type(t.salesMarket)~="table" or not integer(t.salesAsOf,now)
         or not itemRows(t.salesItem,true) then return false end
@@ -162,7 +168,8 @@ function P.init()
         P.marketKey=ok and result or nil
     else P.marketKey=P.db.market end
     P.realm=markets[P.marketKey] or "Market unknown"
-    local data=Darnast_BPTData
+    local data=Darnast_BPTData or Darnast_BPTManual
+    P.manual=Darnast_BPTData==nil and Darnast_BPTManual~=nil
     loadedMarket,hasRecorder,fullHour=P.db.market,data~=nil,nil
     legacyActive=false
     if data==nil and next(legacy) then
@@ -195,7 +202,9 @@ function P.init()
         end
     end
     if P.last then fullHour=snapshotHour(P.last) end
-    if not P.lastRecorded then P.note="No companion prices loaded. Check the export, then /reload."
+    if P.manual then
+        P.note="Manual snapshot. Replace Darnast_BPTManual for newer prices. Only the selected item has hourly history."
+    elseif not P.lastRecorded then P.note="No companion prices loaded. Check the export, then /reload."
     elseif now-P.hour(P.lastRecorded)>2 then P.note="Prices may be stale. Check the companion, then /reload." end
 end
 -- WoW only sees the imported snapshot. Priority history and sales can be
@@ -207,6 +216,9 @@ function P.recorderStatus()
         return "missing","No data loaded","Enable Darnast_BPTData and restart WoW after the first export."
     elseif not P.imported then
         return "invalid","Check import","Check the recorder export and import market, then /reload."
+    elseif P.manual and fullHour then
+        local age=P.hour()-fullHour
+        return age>2 and "stale" or "fresh","Manual ZIP   /   "..age.."h old","Replace Darnast_BPTManual and restart WoW to update."
     elseif not P.lastRecorded then
         return "missing","No prices loaded","No prices in the last 30 days. Check the recorder and /reload."
     elseif not P.last then
@@ -231,6 +243,7 @@ function P.historyHint()
     if source~="companion" and (source~="auto" or otherHouse()) then return "" end
     local status=P.recorderStatus()
     if status=="invalid" or status=="pending" then return "" end
+    if P.manual then return P.note or "" end
     if source=="auto" and not P.imported then
         return "Using the recorder? It may still be downloading history. Try /reload later."
     end

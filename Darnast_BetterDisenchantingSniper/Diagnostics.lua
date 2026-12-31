@@ -112,9 +112,29 @@ function L.price(id,rows,price,skip)
 end
 -- Totals count one decision per incoming row, including a resolved cache
 -- retry. Carried candidates and still-loading entries are not counted again.
-local reasons={"level","grade","class","invalid","unpriced","late","over","blocked","recent","dup","eligible"}
+local reasons={"over","recent","dup","eligible"}
+-- Each over-budget result is already classified by the binding limit.
+-- Keep "over" for the log, but only count its individual causes here.
+local rejections={
+    {"profit","Min profit"},{"roi","Min ROI"},{"hard","Max buy"},{"other","No gain"},
+    {"level","Item level"},{"grade","Quality"},{"class","Gear type"},{"invalid","Ineligible"},
+    {"unpriced","No quote"},{"blocked","Preview only"},{"late","Stale"},
+}
+for _,reason in ipairs(rejections) do reasons[#reasons+1]=reason[1] end
+local function updateSummary()
+    local leads=L.totals.eligible or 0
+    local rejected,most,top=0,0
+    for _,reason in ipairs(rejections) do
+        local n=L.totals[reason[1]] or 0
+        rejected=rejected+n
+        if n>most then most,top=n,reason[2] end
+    end
+    L.browseSummary=fmt("Browse   Checked %d   Leads %d   Rejected %d",leads+rejected,leads,rejected)
+        ..(top and fmt("    Top rejection   %s (%d)",top,most) or "")
+end
 function L.resetRun()
     L.lastPage=nil;L.lastReason=nil;L.pending=0;L.totals={}
+    updateSummary()
 end
 L.resetRun()
 function L.page(a,candidates,retry,raw,pending,removed)
@@ -123,6 +143,7 @@ function L.page(a,candidates,retry,raw,pending,removed)
     if not retry then L.lastPage=s end
     L.pending=pending
     for _,k in ipairs(reasons) do L.totals[k]=(L.totals[k] or 0)+(a.incoming[k] or 0) end
+    updateSummary()
     log(name,s)
     if a.excluded+a.loading+a.late+a.unpriced+(a.invalid or 0)+(a.dup or 0)>0 then
         log("SKIP","iLvl %d  grade %d  type %d  invalid %d  dup %d  late %d",
@@ -195,7 +216,7 @@ local function paint()
     f.head[1]:SetText(fmt("%s   /   Run %d   /   iLvl %s   /   %s",state,L.run,band,waiting))
     f.head[2]:SetText(fmt("Sent %d   Reply %d   Last %dms   Max %dms   Gap %dms",L.sent,L.replies,L.lag,L.highest,L.gap))
     f.head[3]:SetText(fmt("Drops %d   Timeouts %d   Other %d   Waits %d   Log errors %d",L.drops,L.timeouts,L.other,L.busy,L.ignored))
-    f.head[4]:SetText(fmt("Run   Pages %d   Rows %d   Checked %d   Verified %d   Bought %d",
+    f.head[4]:SetText(fmt("Run   Pages %d   Rows %d   Exact checks %d   Verified %d   Bought %d",
         j.pages or 0,j.rows or 0,j.checked or 0,j.qualified or 0,j.bought or 0))
     f.head[5]:SetText(L.lastPage or (B.running and "Waiting for a browse reply" or "No recent page"))
     local d=L.totals
@@ -235,7 +256,7 @@ local function build()
     f:SetMovable(true);f:RegisterForDrag("LeftButton")
     f:SetScript("OnDragStart",f.StartMoving)
     f:SetScript("OnDragStop",f.StopMovingOrSizing)
-    label(14,13,445,true):SetText("BDS 1.6.1    /    Scan log    /    seconds, copper")
+    label(14,13,445,true):SetText("BDS 1.7.0    /    Scan log    /    seconds, copper")
     f.close=D.button(f,469,7,32,"X",function() f:Hide() end)
     f.head={}
     for i=1,9 do f.head[i]=label(14,19+i*17,487,i==1 or i==5) end

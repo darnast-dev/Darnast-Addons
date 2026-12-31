@@ -1,11 +1,61 @@
--- Completed UTC days from the optional recorder. The hourly data model
+-- Completed days from one selected source at a time. The hourly data model
 -- never sees these points, including in forecasts or either heatmap.
 local _,P=...
 local D=DarnastAddons
 local floor=math.floor
 local days=90
-local function dayLabel(day,format)
+local function dayLabel(day,format,epoch)
+    if epoch then return date((format or "!%d %b %Y"):sub(2),epoch+day*86400) end
     return date(format or "!%d %b %Y",day*86400)
+end
+local function summarize(values)
+    local result={values=values,n=0}
+    local sum=0
+    for day,p in pairs(values) do
+        result.earliest=math.min(result.earliest or day,day)
+        result.latest=math.max(result.latest or day,day)
+        result.n=result.n+1
+        sum=sum+p
+        result.low=math.min(result.low or p,p)
+        result.high=math.max(result.high or p,p)
+    end
+    if result.n>0 then result.mean=floor(sum/result.n+.5) end
+    return result
+end
+
+-- Auctionator's own history view uses base-item string keys, rawDay
+-- offsets and the client's local epoch. This optional getter is not part
+-- of its stable v1 API. Never read saved variables or request a scan.
+function P.auctionatorDailyAvailable()
+    local a=Auctionator
+    if P.db.source=="tsm" or type(a)~="table" or type(a.Database)~="table" or type(a.State)~="table"
+        or type(a.Constants)~="table" or type(a.Variables)~="table" or not a.State.Loaded
+        or not a.Constants.IsForever or type(a.State.CurrentRealm)~="string"
+        or type(a.Database.GetPriceHistory)~="function" or type(a.Constants.SCAN_DAY_0)~="number"
+        or not (a.Constants.SCAN_DAY_0>0 and a.Constants.SCAN_DAY_0<time())
+        or type(a.Variables.GetConnectedRealmRoot)~="function" then return false end
+    if D.open and D.side and D.side~=UnitFactionGroup("player") then return false end
+    local ok,key=pcall(a.Variables.GetConnectedRealmRoot)
+    return ok and key==a.State.CurrentRealm
+end
+local function auctionatorDaily(id,stop)
+    local db=Auctionator.Database
+    local ok,rows=pcall(db.GetPriceHistory,db,tostring(id))
+    if not ok or type(rows)~="table" then return nil,"Auctionator history is unavailable. Check for an Auctionator update." end
+    local values={}
+    for _,row in ipairs(rows) do
+        if type(row)=="table" then
+            local day,p=row.rawDay,row.minSeen
+            if type(day)=="number" and day%1==0 and day>=0 and day<=stop and day>stop-days
+                and type(p)=="number" and p>0 and p<1e11 then
+                local low=math.max(1,floor(p+.5))
+                values[day]=math.min(values[day] or low,low)
+            end
+        end
+    end
+    local result=summarize(values)
+    if result.n==0 then return result,"No completed Auctionator days for this item. Today's prices appear after the day ends." end
+    return result,"Daily lows from your Auctionator scans. Missing days stay blank. Heatmaps and forecasts use separate hourly observations."
 end
 
 -- Decode just the selected base item. A missing slot is a comma without
@@ -14,26 +64,15 @@ local function decode(row,last,first)
     if type(row)~="string" or #row>days*12 or row:sub(-1)~="," then return end
     local _,length=row:gsub(",","")
     if length>days or length>last+1 then return end
-    local result={values={},n=0}
-    local sum,day=0,last-length
+    local values,day={},last-length
     for s in row:gmatch("([^,]*),") do
         day=day+1
         if s~="" then
             if #s>11 or not s:match("^[1-9]%d*$") then return end
-            if day>=first then
-                local p=tonumber(s)
-                result.values[day]=p
-                result.earliest=result.earliest or day
-                result.latest=day
-                result.n=result.n+1
-                sum=sum+p
-                result.low=math.min(result.low or p,p)
-                result.high=math.max(result.high or p,p)
-            end
+            if day>=first then values[day]=tonumber(s) end
         end
     end
-    if result.n>0 then result.mean=floor(sum/result.n+.5) end
-    return result
+    return summarize(values)
 end
 
 local invalid="Check the daily price export in the Windows recorder, then /reload."
@@ -45,7 +84,7 @@ function P.dailyFeed()
     if src=="auto" and D.open and D.side and UnitFactionGroup and D.side~=UnitFactionGroup("player") then
         return nil,"This Auction House differs from your faction market. Choose Imported to view faction prices."
     end
-    local data=Darnast_BPTData
+    local data=Darnast_BPTData or Darnast_BPTManual
     if type(data)~="table" then
         return nil,"Get the Windows recorder on CurseForge's Better Price Tracker page. After the first sync, restart WoW and enable Local Data.",true
     end
@@ -88,9 +127,11 @@ local function inspect(plot)
     plot.cursor:Show()
     local v=plot.data.values
     local p,prior=v[day],v[day-1]
-    local price=p and ("|cffffcf65Daily market price|r    "..D.money(p)) or "No daily price"
+    local epoch=plot.data.auctionatorEpoch
+    local label=epoch and "Auctionator daily low" or "Daily market price"
+    local price=p and ("|cffffcf65"..label.."|r    "..D.money(p)) or "No daily price"
     local change=p and prior and ("     /     %+.1f%% from previous day"):format(100*(p/prior-1)) or ""
-    plot.readout:SetText(dayLabel(day,"!%a %d %b %Y").." UTC     /     "..price..change)
+    plot.readout:SetText(dayLabel(day,"!%a %d %b %Y",epoch)..(epoch and "" or " UTC").."     /     "..price..change)
 end
 
 function P.makeDaily(parent,drop)
@@ -107,7 +148,11 @@ function P.makeDaily(parent,drop)
     D.fill(f,24,58,840,1,.44,.34,.21)
     local plot=P.pricePlot(f,110,91,726,225,false)
     f.plot=plot
-    D.text(f,110,70,726,"Last 90 completed days   /   UTC","GameFontNormal","CENTER")
+    f.title=D.text(f,190,69,510,"","GameFontNormal","CENTER")
+    f.switch=D.button(f,24,62,155,"Auctionator lows",function()
+        f.useAuctionator=not f.useAuctionator
+        P.changed()
+    end)
     plot.earlier=D.text(plot,0,plot.h/2-7,200,"","GameFontDisableSmall","CENTER")
     plot.dates={}
     for i=0,8 do
@@ -130,18 +175,33 @@ function P.makeDaily(parent,drop)
 end
 
 function P.paintDaily(f,window,id)
-    local stop=floor(D.now()/86400)-1
+    local available=P.auctionatorDailyAvailable()
+    if f.dailySource~=P.db.source or not available then
+        f.dailySource=P.db.source
+        f.useAuctionator=available and P.db.source=="local"
+    end
+    local epoch=f.useAuctionator and Auctionator.Constants.SCAN_DAY_0
+    local stop=epoch and floor((time()-epoch)/86400)-1 or floor(D.now()/86400)-1
     local first=stop-days+1
-    local a,note,waiting=loadDaily(id,stop)
+    local a,note,waiting
+    if epoch then a,note=auctionatorDaily(id,stop) else a,note,waiting=loadDaily(id,stop) end
     a=a or {values={},n=0}
-    a.id,a.now=id,stop
+    a.id,a.now,a.auctionatorEpoch=id,stop,epoch
+    local zone=epoch and "Auctionator days" or "UTC"
+    f.title:SetText("Last 90 completed days   /   "..(epoch and "Auctionator daily lows" or "UTC"))
+    f.switch:SetShown(available and P.db.source~="local")
+    f.switch:SetText(epoch and "Imported prices" or "Auctionator lows")
     f.note=note
     window.note:SetText(note)
-    window.market:SetText("UTC   /   "..P.realm)
-    window.basis:SetText("Umbral Market   /   Daily market price per unit")
-    window.age:SetText(a.latest and ("Latest daily price   /   "..dayLabel(a.latest).." UTC") or "No daily price loaded")
+    window.market:SetText(epoch and (zone.."   /   "..Auctionator.State.CurrentRealm) or ("UTC   /   "..P.realm))
+    window.basis:SetText(epoch and "Auctionator   /   Daily low per unit" or "Umbral Market   /   Daily market price per unit")
+    window.age:SetText(a.latest and ("Latest daily price   /   "..dayLabel(a.latest,nil,epoch)..(epoch and "" or " UTC")) or "No daily price loaded")
     window.price:SetText(D.money(a.values[a.latest]))
-    window.attribution:SetText("Data by Umbral Market")
+    if epoch then
+        for _,control in ipairs(window.marketLinks) do control:Hide() end
+        window.attribution:Show()
+    end
+    window.attribution:SetText(epoch and "Data from Auctionator" or "Data by Umbral Market")
     window.salesCredit:Hide()
     window.salesLink:Hide()
     f.stats[1]:SetText(D.money(a.mean))
@@ -151,7 +211,7 @@ function P.paintDaily(f,window,id)
     local plot=f.plot
     P.drawPrices(plot,a,first,stop)
     for i=0,8 do
-        plot.dates[i]:SetText(dayLabel(first+floor(i*(days-1)/8+.5),"!%d %b"))
+        plot.dates[i]:SetText(dayLabel(first+floor(i*(days-1)/8+.5),"!%d %b",epoch))
     end
     local gap=a.earliest and (a.earliest-first) or 0
     if gap>=28 then
@@ -160,7 +220,7 @@ function P.paintDaily(f,window,id)
     else plot.earlier:SetText("") end
     plot.empty:SetText(a.n==0 and "No daily history available" or "")
     plot.syncHint:SetText(waiting and P.historyHint() or "")
-    plot.default=a.n>0 and "Hover over a day to see its market price and change from the previous day." or "Only completed days with a reported price appear here."
+    plot.default=a.n>0 and "Hover over a day to see its price and change from the previous day." or "Only completed days with a reported price appear here."
     plot.readout:SetText(plot.default)
-    f.range:SetText(dayLabel(first).."   -   "..dayLabel(stop).." UTC")
+    f.range:SetText(dayLabel(first,nil,epoch).."   -   "..dayLabel(stop,nil,epoch).." "..zone)
 end

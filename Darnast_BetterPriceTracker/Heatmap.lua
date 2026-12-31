@@ -14,57 +14,82 @@ end
 local function text(f,x,y,w,s,align,font)
     return D.text(f,x,y,w,s,font or "GameFontHighlightSmall",align or "LEFT")
 end
+local green,red,gold="|cff8bec9b","|cffff947c","|cffffd16a"
+local function delta(v,buy)
+    local shade=math.abs(v)<.05 and gold or (v<0)==buy and green or red
+    return shade..fmt("%+.1f",v)..(buy and "%" or "").."|r"
+end
+local function priceHint(a)
+    if a.tsm then return "Use /reload after each new TSM sync. Several reloads in the same hour count once." end
+    if a.localData then return "One scan a day gives at most 7 prices a week. Scan this item at several different hours." end
+    return "Load fresh hourly prices for this item and /reload. Repeated prices in the same hour count once."
+end
+local function priceProgress(r)
+    return fmt("This realm week   %d prices      /      Last 7 days   %d      /      Baseline needs %d in either window",
+        r.weekHours,r.recentHours,r.baselineHours)
+end
+local function repeatHint(r)
+    return fmt("Sample the same weekday and hour in %d qualifying weeks, or that hour on %d days including this slot.",
+        r.matchingWeeks,r.hourSamples)
+end
 local function describe(f,i)
     local r=f.result
     local c=r.cells[i]
     local title=when(i)..fmt(" - %02d:00",i%24)
     if f.mode=="demand" then
         if c.n==0 then
-            f.detail:SetText(title.."     /     No sales observations")
-            f.sub:SetText("No estimate available. Grey hours are excluded from ranking.")
-            f.extra:SetText("")
+            f.detail:SetText(title.."     /     No sales estimate     /     0 of 2 matching weeks")
+            f.sub:SetText("Import estimates for this weekday and hour in two different weeks. A measured zero counts.")
+            f.extra:SetText("Local price scans cannot supply hourly sales estimates.")
         else
-            f.detail:SetText(fmt("%s     /     Median %.1f sold/h     /     Average %.1f sold/h",title,c.median,c.mean))
+            local diff=c.demand and ("    /    "..delta(c.demand,false).." vs typical hour") or ""
+            f.detail:SetText(fmt("%s    /    Median est. sales   %s%.1f units/h|r%s",title,gold,c.median,diff))
             f.sub:SetText(fmt("%d matching week%s    /    Confidence %s    /    Avg volume %s    /    Turnover %s",
                 c.n,c.n==1 and "" or "s",P.confidence(c.share),c.stock and fmt("%.0f",c.stock) or "-",c.turn and P.hoursText(c.turn).." h" or "-"))
             local evidence=c.unknown and "Evidence breakdown incomplete" or fmt("%d of %d estimated units have stronger evidence",c.sure,c.total)
-            f.extra:SetText(c.n<2 and "One observation so far. Two matching weeks are needed for colour." or
-                (evidence.."    /    "..c.m.." paired stock readings"))
+            f.extra:SetText(c.n<2 and "1 of 2 matching weeks. Import this weekday and hour from another week for colour." or
+                fmt("Average %.1f sold/h    /    %s    /    %d paired stock readings",c.mean,evidence,c.m))
         end
         return
     end
     local tsm=f.source.tsm
-    f.extra:SetText(tsm and "Buy favours lower minimum buyouts. Hours with more auctions get a small boost."
-        or "Buy favours lower asks. A small adjustment gives more weight to well-stocked hours.")
     if not c.price then
-        f.detail:SetText(title.."     /     Insufficient history")
-        f.sub:SetText(tsm and "Hours without enough TSM observations stay grey. Use /reload after the TSM app updates."
-            or "Hours without observations stay grey. Check the auction house at different times.")
+        f.detail:SetText(fmt("%s    /    %d of %d matching weeks    /    %d readings at this hour across days",
+            title,c.n,r.matchingWeeks,c.sameHour))
+        f.sub:SetText(c.sameHour>=r.hourSamples and "One price for this weekday and hour in a qualifying week will fill this slot."
+            or repeatHint(r))
+        f.extra:SetText(r.covered==0 and priceHint(f.source) or priceProgress(r))
         return
     end
-    local value=c[f.mode]/r.scale
-    local rating=value>.55 and "Very good" or value>.15 and "Favourable" or value<-.55 and "Poor"
-        or value<-.15 and "Unfavourable" or "Typical"
     local q=c.supply and fmt(tsm and "Auctions %+.1f%%" or "Listed supply %+.1f%%",100*c.supply)
         or (tsm and "Auction count unknown" or "Supply unknown")
-    f.detail:SetText(fmt("%s     /     %s     /     Ask %+.1f%%     /     %s",title,rating,100*c.price,q))
-    f.sub:SetText(fmt("%d matching week%s   /   %d %s   /   %s",c.n,c.n==1 and "" or "s",c.m,
-        tsm and "auction counts" or "supply readings",
-        c.pooled and "Early estimate across weekdays at this hour" or "Compared with typical weekly levels"))
+    f.detail:SetText(fmt("%s    /    %s %s vs weekly baseline    /    %s",title,tsm and "Min buyout" or "Ask",
+        delta(100*c.price,true),q))
+    f.sub:SetText(fmt("%d matching week%s   /   %d prices at this hour across days   /   %d %s",c.n,c.n==1 and "" or "s",
+        c.sameHour,c.m,tsm and "auction counts" or "supply readings"))
+    f.extra:SetText(c.pooled and "Early estimate across days at this hour. Repeat weeks give this weekday more weight."
+        or "Lower prices favour buyers. Stock has a smaller effect. Stronger colours show larger relative differences.")
 end
 local function reset(f)
     f.selection:Hide()
     f.hover=nil
-    if f.mode=="demand" and f.result.n==0 then
-        f.detail:SetText("Waiting for hourly sales estimates")
-        f.sub:SetText(f.source.localData and "Local searches record prices and listed units. This tab requires optional sales data."
-            or "Check the optional recorder and /reload after it has synced.")
-        f.extra:SetText("Price and stock changes alone cannot establish sales.")
-    elseif f.mode=="buy" and f.result.covered==0 then
-        f.extra:SetText("")
-        f.detail:SetText("Waiting for more hourly prices")
-        f.sub:SetText(f.source.tsm and "Use /reload after the TSM app updates. This map needs observations from different hours."
-            or "Check this item at different hours. A few days of coverage usually reveal the first patterns.")
+    local r=f.result
+    if f.mode=="demand" and r.covered==0 then
+        f.detail:SetText(r.n==0 and "Waiting for hourly sales estimates" or "Waiting for the same weekday and hour in another week")
+        f.sub:SetText("Import hourly sales estimates and /reload. Local scans record listings and prices only.")
+        f.extra:SetText("Measured zero sales count. Missing estimates stay grey. Hover a square to check its progress.")
+    elseif f.mode=="buy" and r.covered==0 then
+        if r.n==0 then
+            local need=r.baselineHours-r.recentHours
+            f.detail:SetText(fmt("Waiting for %d more hourly price%s in the last 7 days",need,need==1 and "" or "s"))
+        else
+            local best=1
+            for i=2,24 do if r.cells[i].sameHour>r.cells[best].sameHour then best=i end end
+            f.detail:SetText(fmt("Most sampled hour   %02d:00    /    %d of %d readings across days",
+                best-1,r.cells[best].sameHour,r.hourSamples))
+        end
+        f.sub:SetText(priceHint(f.source))
+        f.extra:SetText(repeatHint(r))
     else
         describe(f,f.result.current)
     end
@@ -87,8 +112,8 @@ function P.makeHeatmap(parent,drop)
     local f=CreateFrame("Frame",nil,parent)
     f:SetPoint("TOP",parent,"TOP",0,-147)
     f:SetSize(778,411)
-    f.heading=text(f,24,3,512,"","LEFT","GameFontNormal")
-    f.count=text(f,539,4,212,"","RIGHT")
+    f.heading=text(f,24,3,468,"","LEFT","GameFontNormal")
+    f.count=text(f,499,4,252,"","RIGHT")
     f.best=text(f,24,28,730,"","LEFT","GameFontHighlight")
     D.fill(f,24,52,730,1,.36,.29,.19)
     text(f,24,64,52,"Realm","LEFT","GameFontNormalSmall")
@@ -114,12 +139,12 @@ function P.makeHeatmap(parent,drop)
         f.rank[i]=text(grid,0,0,25,tostring(i),"CENTER","GameFontNormalSmall")
         f.rank[i]:SetTextColor(1,1,1)
     end
-    text(f,24,278,50,"Worse")
-    for j=-4,4 do D.fill(f,74+16*(j+4),278,15,11,colour(j/4)) end
-    text(f,228,278,62,"Better")
-    D.fill(f,304,278,15,11,colour(nil))
-    text(f,327,278,115,"Too little data")
-    f.legend=text(f,453,278,298,"","RIGHT")
+    f.low=text(f,24,278,96,"","RIGHT")
+    for j=-4,4 do D.fill(f,129+14*(j+4),278,13,11,colour(j/4)) end
+    f.high=text(f,264,278,96,"")
+    D.fill(f,371,278,15,11,colour(nil))
+    text(f,393,278,104,"Too little data")
+    f.legend=text(f,502,278,249,"","RIGHT")
     D.fill(f,24,299,730,1,.36,.29,.19)
     f.detail=text(f,19,310,740,"","CENTER","GameFontHighlight")
     f.sub=text(f,19,333,740,"","CENTER")
@@ -153,9 +178,11 @@ function P.paintHeatmap(f,a,mode)
     local r=f.result
     f.mode=mode
     local buy=mode=="buy"
-    f.heading:SetText(a.tsm and "Buy   /   Lower minimum buyouts and more auctions"
-        or buy and "Buy   /   Lower asking prices and more stock" or "Demand   /   Median estimated units sold per hour")
-    f.count:SetText(fmt("%d observations   /   %d of 168 slots",r.n,r.covered))
+    f.heading:SetText((a.tsm and "Buy   /   Minimum buyouts and auctions"
+        or buy and "Buy   /   Asking price vs weekly baseline" or "Demand   /   Estimated units sold per hour").."   /   Realm time")
+    f.count:SetText((r.covered>0 and fmt("%d readings   /   ",r.n) or "")..fmt("%d of 168 hours coloured",r.covered))
+    f.low:SetText(red..(a.tsm and "Higher buyouts" or buy and "Higher asks" or "Fewer sales").."|r")
+    f.high:SetText(green..(a.tsm and "Lower buyouts" or buy and "Lower asks" or "More sales").."|r")
     local best=P.bestTimes(r,mode)
     local picks={}
     for j,label in ipairs(f.rank) do
@@ -166,17 +193,25 @@ function P.paintHeatmap(f,a,mode)
             label:SetPoint("CENTER",f.tiles[i],"CENTER",0,0)
             label:SetShown(not c.pooled)
             local name=c.pooled and fmt("%02d:00",(i-1)%24) or when(i)
-            picks[j]=buy and fmt("|cffffd16a%d|r  %s  (%+.1f%%)",j,name,c.price*100)
-                or fmt("|cffffd16a%d|r  %s  (%g/h)",j,name,c.median)
+            local amount=buy and delta(c.price*100,true) or green..fmt("%g/h",c.median).."|r"
+            picks[j]=fmt("%s%d|r  %s  %s",gold,j,name,amount)
         else label:Hide() end
     end
-    f.best:SetText(#picks>0 and ("Best hours      "..table.concat(picks,"        ")) or
-        (r.covered>0 and (buy and "No clear price advantage yet" or "No clear demand peak yet") or "Building the weekly pattern"))
+    if #picks>0 then
+        f.best:SetText((buy and "Best hours to buy" or "Best hours by est. sales").."     "..table.concat(picks,"      "))
+    elseif r.covered>0 then
+        f.best:SetText(buy and "No clear price advantage yet" or "No clear demand peak yet")
+    elseif buy then
+        f.best:SetText(priceProgress(r))
+    else
+        f.best:SetText(fmt("%d hourly estimates      /      %d of 2 matching weeks      /      Same weekday and realm hour",
+            r.n,r.n==0 and 0 or 1))
+    end
     for i,c in ipairs(r.cells) do
         local red,green,blue=colour(c[mode] and c[mode]/r.scale)
         f.tiles[i]:SetColorTexture(red,green,blue,1)
     end
     mark(f.current,r.current)
-    f.legend:SetText("|cffffd16aGold outline   /   Now   "..when(r.current).."|r")
+    f.legend:SetText(gold.."Gold outline   /   Now   "..when(r.current).." realm time|r")
     reset(f)
 end

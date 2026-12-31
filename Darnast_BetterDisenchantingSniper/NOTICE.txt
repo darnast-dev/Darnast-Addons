@@ -1,4 +1,4 @@
-Better Disenchanting Sniper 1.6.1 for WoW Forever
+Better Disenchanting Sniper 1.7.0 for WoW Forever
 Copyright (C) 2026 Darnast
 SPDX-License-Identifier: GPL-3.0-only
 

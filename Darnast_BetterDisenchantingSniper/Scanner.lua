@@ -192,7 +192,7 @@ end
 -- Idle tab only. A held Shift can value a different bracket without arming
 -- a buy or disturbing either herb buyer. Nothing is fetched outside this tab.
 function B.inspect(m,x)
-    if B.running or not B.visible() or B.db.pending or InCombatLockdown() then return end
+    if not B.cfg.itemTooltips or B.running or not B.visible() or B.db.pending or InCombatLockdown() then return end
     if inspection and inspection.link==x.link then return end
     clear()
     local list={}
@@ -202,10 +202,14 @@ function B.inspect(m,x)
     log("USER","Shift inspect   item %d   iLvl %d",x.id,x.level)
     B.status="Shift inspection: "..x.name
 end
+function B.endInspection()
+    if not inspection or B.running then return end
+    log("USER","Shift inspection ended")
+    clear();B.status="Inspection ended."
+end
 local function observeTip(t)
-    if not IsShiftKeyDown() or not GameTooltip:IsShown() or B.tipLink~=inspection.link then
-        log("USER","Shift inspection ended")
-        clear();B.status="Inspection ended.";return
+    if not B.cfg.itemTooltips or not IsShiftKeyDown() or not GameTooltip:IsShown() or B.tipLink~=inspection.link then
+        B.endInspection();return
     end
     for _,id in ipairs(inspection.list) do
         local a=B.prices[id]

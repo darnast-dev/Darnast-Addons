@@ -34,6 +34,8 @@ function B.migrate(cfg)
         for k,v in pairs(B.defaults) do if cfg[k]==nil then cfg[k]=v end end
     end
     cfg.filterVersion=2
+    -- Independent of scan presets and the Defaults button.
+    cfg.itemTooltips=cfg.itemTooltips~=false
     cfg.buffer=nil;cfg.batch=nil
 end
 function B.accepts(item,i)

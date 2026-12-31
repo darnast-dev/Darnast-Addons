@@ -34,14 +34,14 @@ function P.state()
 end
 
 function P.forRecipe(id)
-    return P.results and P.results[id]
+    return P.results and P.results[id],P.notes and P.notes[id]
 end
 
 function P.setMarket()
     local key=D.market()
-    markets[key]=markets[key] or {}
-    if P.results~=markets[key] then
-        P.results=markets[key]
+    markets[key]=markets[key] or {results={},notes={}}
+    if P.results~=markets[key].results then
+        P.results,P.notes=markets[key].results,markets[key].notes
         P.message=nil
         P.dirty=true
     end
@@ -56,7 +56,7 @@ function P.start(favorites)
         return
     end
     pass={scope=favorites and "favorites" or "all",list=list,index=1,books={},tries={},staged={},label=favorites and "Favorites" or "All",
-        profession=P.profession(),last=GetTime(),priced=0}
+        profession=P.profession(),last=GetTime(),priced=0,notes={},vendors={}}
     P.scan()
 end
 
@@ -76,16 +76,19 @@ local function nextItem()
         local info=pass.list[pass.index]
         local r=pass.recipe or P.recipe(info)
         pass.recipe=r
-        local estimate,needsVendor
+        local estimate,reason,vendorID
         if r and not r.unsupported then
             for _,m in ipairs(r.mats) do
                 if P.vendor(m.id) and not P.prices[m.id] then
-                    needsVendor=true
-                    pass.vendor=true
+                    vendorID=m.id
+                    if not pass.vendors[m.id] and C_Item and C_Item.RequestLoadItemDataByID then
+                        C_Item.RequestLoadItemDataByID(m.id)
+                    end
+                    pass.vendors[m.id]=true
                     break
                 end
             end
-            if not needsVendor then
+            if not vendorID then
                 if missing(r.output) then return r.output end
                 local out=pass.books[r.output]
                 if out and out.sale then
@@ -93,17 +96,27 @@ local function nextItem()
                         if not P.vendor(m.id) and missing(m.id) then return m.id end
                     end
                 end
-                estimate=P.quote(r,pass)
+                estimate,reason=P.quote(r,pass)
             end
+        else
+            reason=P.ru and "Нет товара или фиксированного набора реагентов" or "No fixed product or ingredients"
         end
-        if estimate then pass.priced=pass.priced+1 end
+        if estimate then
+            pass.priced=pass.priced+1
+        else
+            pass.notes[info.recipeID]={reason=reason,vendorID=vendorID}
+        end
         pass.staged[info.recipeID]=estimate or false
         pass.recipe=nil
         pass.index=pass.index+1
     end
-    for id,value in pairs(pass.staged) do P.results[id]=value end
+    for id,value in pairs(pass.staged) do
+        P.results[id],P.notes[id]=value,pass.notes[id]
+    end
     P.message=pass.label.."  "..pass.priced.."/"..#pass.list.."  "..D.realmDate("%H:%M",now)
-    if pass.vendor then P.message=P.message.."  Visit vendor" end
+    if next(pass.vendors) then
+        P.message=P.message..(P.ru and "  Торговец (наведите на N/A)" or "  Visit vendor (hover N/A)")
+    end
     P.dirty=true
     pass=nil
 end

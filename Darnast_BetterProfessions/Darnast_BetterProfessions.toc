@@ -1,11 +1,13 @@
 ## Interface: 16001
 ## Title: Better Professions
 ## Author: Darnast
-## Version: 1.2.2
+## Version: 1.3.0
 ## Category: Darnast addons
 ## IconTexture: Interface\AddOns\Darnast_BetterProfessions\Icon.tga
 ## X-Category: Darnast addons
-## Notes: Recipe icons, Shift-hover item charts and manual profit checks for Favorites or all recipes.
+## Notes: Check crafting profit and ROI, inspect missing prices and see estimated sales with Better Price Tracker.
+## Notes-ruRU: Прибыль и ROI рецептов, подсказки о ценах реагентов и оценка продаж с Better Price Tracker.
+## OptionalDeps: Darnast_BetterPriceTracker
 ## SavedVariables: Darnast_BetterProfessionsDB
 
 Common.lua

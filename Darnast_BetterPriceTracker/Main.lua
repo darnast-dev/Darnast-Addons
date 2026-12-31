@@ -34,11 +34,12 @@ end
 local function hint(a)
     if a and a.tsm then return a.note end
     if a and a.localData then
-        if Darnast_BPTData and not P.imported and P.db.source=="auto" and P.note then return P.note end
+        if (Darnast_BPTData or Darnast_BPTManual) and not P.imported and P.db.source=="auto" and P.note then return P.note end
         if not a.latest then return "Search this item at the Auction House or run a full scan. Hours without observations stay blank." end
         if a.now-a.latest>2 then return "Older local price. Search this item at the Auction House to refresh it." end
         return "Local observations. One point per hour. Sales and turnover need optional imported data."
     end
+    if P.manual then return P.note end
     if behind() then return "Loaded through "..D.realmDate("%d %b %H:%M",P.lastRecorded)..". Check the recorder and /reload after sync." end
     return P.note
 end
@@ -228,10 +229,12 @@ end
 
 local drop
 local function mapNote(f)
+    if f.mode=="momentum" then return f.momentum.note end
     if f.mode=="daily" then return f.daily.note end
     if series.tsm then return hint(series) end
     if f.mode=="demand" then
         if series.localData then return "The local Auction House shows listings. Only imported estimates can populate Demand." end
+        if P.manual then return "Manual ZIP contains prices only. Estimated sales require the optional Windows recorder." end
         if not series.lastSaleHour then return "No recent sales loaded. Check the recorder and /reload after sync." end
         if series.now-series.lastSaleHour>2 then return "Older estimates only. Check the recorder and /reload after sync." end
         return "Confidence is the share with stronger evidence. Turnover measures hours of listed stock at the estimated rate."
@@ -244,6 +247,7 @@ end
 local function redraw()
     local f,a=panel,series
     local dailyAllowed=P.db.source=="auto" or P.db.source=="companion"
+        or (P.db.source=="local" and P.auctionatorDailyAvailable and P.auctionatorDailyAvailable()) or false
     if f.mode=="daily" and not dailyAllowed then f.mode="chart" end
     local chart,daily=f.mode=="chart",f.mode=="daily"
     info(f,a)
@@ -259,7 +263,16 @@ local function redraw()
         f.tabs.buy:ClearAllPoints()
         f.tabs.buy:SetPoint("LEFT",dailyAllowed and f.tabs.daily or f.tabs.chart,"RIGHT",4,0)
     end
-    f.tabs.demand:SetShown(not a.localData)
+    local demand=not a.localData
+    f.tabs.demand:SetShown(demand)
+    if f.demandVisible~=demand then
+        f.demandVisible=demand
+        for _,name in ipairs({"demand","momentum"}) do
+            local tab=f.tabs[name]
+            tab:ClearAllPoints()
+            tab:SetPoint("LEFT",(name=="momentum" and demand) and f.tabs.demand or f.tabs.buy,"RIGHT",4,0)
+        end
+    end
     f.market:SetText(a.tsm and ("Realm time   /   TSM   /   "..(P.tsmMarket or "Player market"))
         or a.localData and "Realm time   /   Local observations" or ("Realm time   /   "..P.realm))
     for _,control in ipairs(f.marketLinks) do control:SetShown(not a.tsm) end
@@ -276,6 +289,7 @@ local function redraw()
     f.price:SetShown(not chart)
     f.basis:ClearAllPoints()
     f.basis:SetPoint("TOPLEFT",f,"TOPLEFT",530,chart and -76 or -89)
+    if f.momentum then f.momentum:Hide() end
     if daily then
         if f.heat then f.heat:Hide() end
         if not f.daily then f.daily=P.makeDaily(f,drop) end
@@ -284,6 +298,12 @@ local function redraw()
         return
     end
     if f.daily then f.daily:Hide() end
+    if f.mode=="momentum" then
+        if f.heat then f.heat:Hide() end
+        if not f.momentum then P.makeMomentum(f,drop) end
+        P.drawMomentum(f,a)
+        return
+    end
     if not chart then
         if not f.heat then f.heat=P.makeHeatmap(f,drop) end
         P.paintHeatmap(f.heat,a,f.mode)
@@ -369,7 +389,12 @@ local function search()
     end
     -- A daily item can be absent from the current hourly snapshot. Walk
     -- that index lazily, keeping name lookups within the same batch limit.
-    local daily=f.mode=="daily" and P.dailyFeed()
+    local auctionDaily=f.mode=="daily" and f.daily and f.daily.useAuctionator
+    if auctionDaily and C_Item and C_Item.GetItemInfoInstant then
+        local ok,found=pcall(C_Item.GetItemInfoInstant,f.search:GetText())
+        if ok and type(found)=="number" and found>0 then choose(found) return end
+    end
+    local daily=f.mode=="daily" and not auctionDaily and P.dailyFeed()
     local dailyID
     local snap=not daily and not tsm and P.db.source~="local" and P.last
     local localIDs=not daily and (tsm and P.tsmIDs() or P.db.source~="companion" and P.localIDs and P.localIDs())
@@ -429,7 +454,7 @@ local function makePanel()
     f:SetBackdropBorderColor(1,.85,.61,1)
     table.insert(UISpecialFrames,"DarnastBetterPriceWindow")
     D.text(f,23,20,297,"Better Price Tracker","GameFontNormalLarge")
-    muted(f,237,23,150,"v2.6.1")
+    muted(f,237,23,150,"v2.7.0")
     local close=CreateFrame("Button",nil,f,"UIPanelCloseButton")
     close:SetPoint("TOPRIGHT",-5,-5)
     close:SetScript("OnClick",function() f:Hide() end)
@@ -450,15 +475,15 @@ local function makePanel()
     chart:SetPoint("TOPLEFT",f,"TOPLEFT",0,-34)
     chart:SetSize(890,530)
     f.chartView=chart
-    for i,key in ipairs({"chart","daily","buy","demand"}) do
+    for i,key in ipairs({"chart","daily","buy","demand","momentum"}) do
         local key=key
-        local title=({chart="Price history",buy="Buy heatmap",daily="Daily history",demand="Demand heatmap"})[key]
+        local title=({chart="Price history",buy="Buy heatmap",daily="Daily history",demand="Demand",momentum="Momentum"})[key]
         local tab=CreateFrame("Button",nil,f)
-        tab:SetPoint("TOPLEFT",f,"TOPLEFT",24+(i-1)*141,-111)
-        tab:SetSize(137,28)
-        tab.bg=D.fill(tab,0,0,137,28,.13,.10,.08)
-        tab.bar=D.fill(tab,0,26,137,2,1,.77,.29)
-        tab.title=D.text(tab,0,7,137,title,"GameFontNormal","CENTER")
+        tab:SetPoint("TOPLEFT",f,"TOPLEFT",24+(i-1)*113,-111)
+        tab:SetSize(109,28)
+        tab.bg=D.fill(tab,0,0,109,28,.13,.10,.08)
+        tab.bar=D.fill(tab,0,26,109,2,1,.77,.29)
+        tab.title=D.text(tab,0,7,109,title,"GameFontNormal","CENTER")
         tab:SetScript("OnClick",function() f.mode=key redraw() end)
         tab:SetScript("OnEnter",function() tab.title:SetTextColor(1,.91,.56) end)
         tab:SetScript("OnLeave",function()
@@ -754,7 +779,7 @@ local function recorderOptions(p)
     local help=D.text(card,14,44,515,"")
     small(card,14,64,516,"Optional. Recommended for hourly prices, sales estimates and the Demand heatmap.")
     small(card,14,80,516,"Recover up to 7 days of missed hourly prices for priority items when available.")
-    local download=small(card,14,96,516,"Get the free recorder from the Better Price Tracker page on CurseForge.")
+    local download=small(card,14,96,516,"Find the recorder or manual history ZIP on the Better Price Tracker page on CurseForge.")
     download:SetTextColor(1,.82,.42)
     -- Keep the text and steady light available on clients without animation support.
     local ok,pulse=pcall(makePulse,halo)
@@ -782,8 +807,9 @@ local function recorderOptions(p)
     end
     card:SetScript("OnEnter",function(self)
         GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-        GameTooltip:SetText("Recorder price history")
+        GameTooltip:SetText("Imported price history")
         local function line(t) GameTooltip:AddLine(t,.95,.90,.78,true) end
+        line("Manual ZIP option: extract Darnast_BPTManual into AddOns and restart WoW. If both data addons are enabled, the recorder takes priority.")
         line("Green means the full price snapshot is from this hour or the previous two hours. WoW cannot check whether the app is running.")
         line("Amber means older or partial data, or a pending market change. Red means no usable import.")
         if P.last and P.imported and P.recorderStatus()~="invalid" then
@@ -911,11 +937,12 @@ local function init()
         if s=="market" then D.say("Use /bpt settings to choose an import market, then /reload.") return end
         if s=="source" then D.say("Choose /bpt source auto, local, companion or tsm.") return end
         if s=="status" then
+            if P.localScanStatus then D.say(P.localScanStatus()) end
             D.say("Source   /   "..(sourceNames[P.db.source] or "Auto").."   /   /bpt settings")
             local _,syncLabel,syncDetail=P.recorderStatus()
-            D.say("Recorder   /   "..syncLabel.."   /   "..syncDetail)
+            D.say("Import   /   "..syncLabel.."   /   "..syncDetail)
             if P.db.source=="tsm" then
-                D.say("Better Price Tracker 2.6.1   /   "..P.tsmStatus())
+                D.say("Better Price Tracker 2.7.0   /   "..P.tsmStatus())
                 if P.db.item then
                     local a=P.series(P.db.item,P.hour())
                     D.say((itemName(a.id) or ("Item "..a.id)).."   /   "..P.stats(a,7).." dated TSM prices in 168 hours.")
@@ -924,7 +951,7 @@ local function init()
                 end
                 return
             end
-            D.say("Better Price Tracker 2.6.1  /  "..P.realm.."  /  Realm time  /  "..P.archived.." archived hours")
+            D.say("Better Price Tracker 2.7.0  /  "..P.realm.."  /  Realm time  /  "..P.archived.." archived hours")
             if P.db.item then
                 local series=P.series(P.db.item,P.hour())
                 local n=P.stats(series,7)
@@ -939,7 +966,7 @@ local function init()
                 D.say((itemName(P.db.item) or ("Item "..P.db.item)).."  /  "..n.." prices and "..count.." volume readings in 168 hours")
             end
             D.say("Latest full snapshot  "..(P.last and D.realmDate("%d %b %Y  %H:%M",P.last.stamp) or "none"))
-            D.say("Latest loaded from recorder  "..(P.lastRecorded and D.realmDate("%d %b %Y  %H:%M",P.lastRecorded) or "none"))
+            D.say("Latest imported price  "..(P.lastRecorded and D.realmDate("%d %b %Y  %H:%M",P.lastRecorded) or "none"))
             if P.note then D.say(P.note) elseif hint() then D.say(hint()) end
             coverage()
         elseif s=="settings" and settings then Settings.OpenToCategory(settings:GetID())
@@ -971,7 +998,7 @@ local function init()
     C_Timer.NewTicker(.12,function()
         if panel and panel:IsShown() and series and panel.minute~=math.floor(D.now()/60) then
             panel.minute=math.floor(D.now()/60)
-            if not series.localData and panel.mode~="demand" and panel.mode~="daily" and behind() and (panel.mode~="chart" or not panel.message) then panel.note:SetText(hint()) end
+            if not series.localData and panel.mode~="demand" and panel.mode~="daily" and panel.mode~="momentum" and behind() and (panel.mode~="chart" or not panel.message) then panel.note:SetText(hint()) end
             if series.now~=P.hour() then series=P.series(series.id,P.hour()) reset() end
             info(panel,series)
         end

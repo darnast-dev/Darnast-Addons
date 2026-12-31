@@ -1,4 +1,4 @@
-BETTER DISENCHANTING SNIPER  |  BDS 1.6.1  |  WoW Forever 16001
+BETTER DISENCHANTING SNIPER  |  BDS 1.7.0  |  WoW Forever 16001
 
 REAL BUYOUTS   |   SCANNING ALONE NEVER SPENDS GOLD
 
@@ -39,11 +39,15 @@ in MODELS.md in this folder.
    fictional 1g90s green sword with illustrative unit asks of 20s for dust,
    2g for essence and 1g for a shard. Toggle Shared Arcane Salvager to
    compare both estimates. The example cannot buy anything.
-6. Scan starts searching. Refresh and Alt + wheel up request a new pass.
+6. Scan searches continuously. Refresh and Alt + wheel up start a new pass.
    A new Scan resets the counters. Refresh during a scan keeps them.
-   Pages counts AH replies, Rows counts entries including repeats, Checked
-   counts completed item searches and Verified counts distinct eligible
-   auctions. The empty list explains rejections and shows a recent near
+   Checked counts browse results with a decision. A lead clears your
+   filters at the listed price and still needs a live check. Rejected
+   counts the rest. Top rejection names the most common reason and how
+   many results it ruled out. A listing can appear again on later pages.
+   Duplicates on a page, recent checks and pending data are skipped.
+   Exact checks are completed item searches. Verified deals are
+   distinct eligible auctions. The empty list shows a recent near
    miss where available. Max pay is the highest qualifying buyout. For
    example, net of 5s21c with a 1s minimum profit caps the price at 4s21c.
    Tighter ROI or Max buy settings can reduce that further. Near misses
@@ -158,8 +162,13 @@ does not query a Salvager price or subtract a placement cost. Buying
 your own will lower your actual profit. No automatic buff or purchase
 actions occur. Check /ledger de for expenses on a paid placement.
 
-Shift-hover even with the checkbox off. On eligible greens, the marker
-recommends the Salvager and checks your player's Boosted Disenchanting
+Item tooltips are on by default. In /bds settings or the WoW AddOns
+settings, clear Show BDS on Shift-hover to hide all BDS item details
+and stop hover price checks. This leaves normal scans unchanged.
+
+With tooltips on, Shift-hover works even with Shared Arcane Salvager
+off. On eligible greens, the marker recommends the Salvager and
+checks your player's Boosted Disenchanting
 buff. Buff missing means wait for the aura before assuming extra yield.
 If the status cannot be read, check your buffs in game. The indicator
 updates while Shift is held. The scan always uses your selected model.

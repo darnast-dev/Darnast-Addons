@@ -1,6 +1,7 @@
 local _,P=...
 local D=DarnastAddons
 local page,favorites,all,status,hovered,shown
+local ru,showingItem=P.ru,false
 local previous,enabled,controlsVisible,registered,spinner,scope
 
 function P.highest(info)
@@ -39,7 +40,7 @@ end
 
 local function hideItem()
     if shown and GameTooltip:IsOwned(shown) then GameTooltip:Hide() end
-    shown=nil
+    shown,showingItem=nil,false
 end
 
 function P.leave(row)
@@ -48,11 +49,66 @@ function P.leave(row)
     hovered=nil
 end
 
+-- Consult the optional tracker only on hover. A missing import or a
+-- different faction's market must never be treated as zero sales.
+local function sales(tip,output)
+    local api=DarnastBPT
+    if not output or type(api)~="table" or type(api.GetItem)~="function" then return end
+    local ok,data=pcall(api.GetItem,output)
+    local valid=ok and type(data)=="table" and data.salesMarketMatches==true
+    local n=valid and data.estimatedDailySales
+    local caption=ru and "Продано за сутки (оценка)" or "Est. units sold / day"
+    if type(n)~="number" or n<0 or n~=n or n==math.huge then
+        tip:AddDoubleLine(caption,"N/A",.8,.8,.8,.8,.8,.8)
+    else
+        local shownRate=n>0 and n<.05 and "<0.1" or string.format("%.1f",n)
+        tip:AddDoubleLine(caption,shownRate,1,.82,.3,.6,.92,1)
+        if type(data.salesHours)=="number" and type(data.salesTimestamp)=="number" then
+            tip:AddLine(string.format(ru and "%d ч данных по %s (время сервера)" or "%d hours of data through %s realm time",
+                data.salesHours,D.realmDate("%d %b %H:%M",data.salesTimestamp)),.8,.8,.8)
+        end
+    end
+    tip:AddLine("Better Price Tracker by Darnast"..(valid and "  /  auctionhouse.tk.gg" or ""),.6,.82,1)
+end
+
+local function summary(row,info)
+    if not P.db.scan then return end
+    local q,note=P.forRecipe(info.recipeID)
+    if not (q and q.cost or note) then return end
+    local tip=GameTooltip
+    if tip:IsShown() and not tip:IsOwned(row) then return end
+    if not tip:IsShown() then
+        tip:SetOwner(row,"ANCHOR_RIGHT")
+        tip:AddLine(info.name or (ru and "Рецепт" or "Recipe"),1,.82,.3)
+    end
+    if q then
+        tip:AddDoubleLine(ru and "Затраты" or "Crafting cost",D.money(math.floor(q.cost+.5)),1,1,1,1,1,1)
+        tip:AddDoubleLine(ru and "Прибыль (ROI)" or "Profit (ROI)",P.money(q.profit).." ("..P.roi(q)..")",1,1,1,1,1,1)
+        sales(tip,q.output)
+    elseif note.vendorID then
+        local known=P.prices[note.vendorID]
+        tip:AddLine((known and (ru and "Цена получена: " or "Price learned: ")
+            or (ru and "Нет цены у торговца: " or "Missing vendor price: "))..D.name(note.vendorID),1,.82,.3)
+        if not known then
+            tip:AddLine(ru and "Откройте окно торговца с этим товаром. Покупать не нужно."
+                or "Visit a vendor who sells it on this character. No purchase needed.",1,1,1,true)
+        end
+        tip:AddLine(ru and "Затем повторите проверку прибыли." or "Then run the profit check again.",1,1,1)
+    elseif note.reason then
+        tip:AddLine(note.reason,1,.82,.3,true)
+    end
+    tip:Show()
+    shown=row
+end
+
 function P.modifier()
     if not hovered then return end
-    if not IsShiftKeyDown() then hideItem() return end
     local s=hovered.darnastProfession
-    if not s or not s.info or not P.visible() or shown==hovered then return end
+    if not s or not s.info or not P.visible() then return end
+    local shift=IsShiftKeyDown()
+    if shown==hovered and showingItem==shift then return end
+    hideItem()
+    if not shift then summary(hovered,s.info) return end
     local api=C_TradeSkillUI
     local ok,out=pcall(api.GetRecipeOutputItemData,s.info.recipeID)
     if not ok then out=nil end
@@ -67,7 +123,7 @@ function P.modifier()
     GameTooltip:SetOwner(hovered,"ANCHOR_RIGHT")
     if link then GameTooltip:SetHyperlink(link) else GameTooltip:SetItemByID(id) end
     GameTooltip:Show()
-    shown=hovered
+    shown,showingItem=hovered,true
 end
 
 local function enter(row)
