@@ -57,7 +57,8 @@ function P.predict(a,days)
         return nil,"Need a dated TSM price within two hours. Use /reload after the TSM app syncs."
     end
     if not a.latest or a.now-a.latest>2 then return nil,"Need a recent quote (within two hours). Check the recorder and /reload." end
-    local v,now=a.values,a.now
+    local v,now=a.model or a.values,a.now
+    if not (v[now] or v[now-1] or v[now-2]) then return nil,"Need a recent price after filtering isolated listings." end
     local span=days*24
     local cut=now-span
     local last=v[cut] or v[cut-1] or v[cut-2]

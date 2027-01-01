@@ -10,6 +10,12 @@ end
 local function valid(n) return n and n>=0 and n<100000000000 end
 function P.attachSales(a)
     local id=a.id
+    -- The public API asks for a single item's sales without requesting a chart.
+    if P.compact and not a.localData then
+        local item=P.compactSeries(id,a.now)
+        a.sold,a.sure,a.listed,a.lastSaleHour=item.sold,item.sure,item.listed,item.lastSaleHour
+        return
+    end
     a.sold,a.sure,a.listed={},{},{}
     if a.localData then return end
     local key=","..id..":(%d+),"

@@ -1,6 +1,6 @@
 local _,P=...
 local D=DarnastAddons
-local version="2.9.0"
+local version="3.0.0"
 local panel,tip,launcher,settings,hovered,lastSeen
 local frame=CreateFrame("Frame")
 local series
@@ -32,7 +32,15 @@ local function salesUrl(id)
     local r,h=(P.marketKey or ""):match("^(%a+)%-(%d+)$")
     return r and ("https://auctionhouse.tk.gg/m/"..r.."-2-"..h.."/"..id) or "https://auctionhouse.tk.gg/data/"
 end
+local function itemUrl(a,mode)
+    if mode=="demand" or a.tk or P.compact or not P.imported then return salesUrl(a.id) end
+    return "https://umbralmarket.com/forever/item/"..a.id
+end
+local function importUrl()
+    return (P.compact or not P.imported) and "https://auctionhouse.tk.gg/data/" or "https://umbralmarket.com/forever"
+end
 local function hint(a)
+    if a and a.tk and a.note then return a.note end
     if a and a.study then return P.studyHint(a) end
     if a and a.tsm then return a.note end
     if a and a.localData then
@@ -43,6 +51,7 @@ local function hint(a)
     end
     if P.manual then return P.note end
     if behind() then return "Loaded through "..D.realmDate("%d %b %H:%M",P.lastRecorded)..". Check the recorder and /reload after sync." end
+    if a and a.isolated then return "Hourly prices show actual lowest asks. The price heatmap, momentum and forecasts limit isolated low listings." end
     return P.note
 end
 -- Use the same anchors for prices in both charts. A change in
@@ -82,7 +91,7 @@ local function info(f,a)
     if a.preview then when="TSM preview   /   Snapshot time unknown" end
     f.age:SetText(when)
     if f==tip then
-        f.credit:SetText(a.localData and (a.sourceLabel or "Local Auction House") or "Data by Umbral Market")
+        f.credit:SetText(a.localData and (a.sourceLabel or "Local Auction House") or a.tk and "auctionhouse.tk.gg / Lowest ask" or "Data by Umbral Market")
         f.sync:SetText(a.tsm and (a.preview or not a.latest or a.now-a.latest>2) and "Sync TSM + /reload"
             or not a.localData and behind() and "|cffffac66Check sync /reload|r" or "")
     else
@@ -273,8 +282,9 @@ local function redraw()
     f.tabs.momentum:SetShown(not a.study)
     local chart,daily=f.mode=="chart",f.mode=="daily"
     info(f,a)
-    f.url:SetText((a.study or a.tsm) and "" or f.mode=="demand" and salesUrl(a.id) or ("https://umbralmarket.com/forever/item/"..a.id))
-    f.basis:SetText(a.study and "Estimated value per cast   /   Before AH fees" or a.localData and (a.sourceLabel or "Local Auction House") or "Umbral Market   /   Cheapest 15% per unit")
+    f.url:SetText((a.study or a.tsm) and "" or itemUrl(a,f.mode))
+    f.basis:SetText(a.study and "Estimated value per cast   /   Before AH fees" or a.localData and (a.sourceLabel or "Local Auction House")
+        or a.tk and "Auction House   /   Lowest ask per unit" or "Umbral Market   /   Cheapest 15% per unit")
     f.tabs.daily:SetShown(dailyAllowed)
     if f.dailyAllowed~=dailyAllowed then
         f.dailyAllowed=dailyAllowed
@@ -291,8 +301,10 @@ local function redraw()
     for _,control in ipairs(f.marketLinks) do control:SetShown(not a.tsm and not a.study) end
     f.tsmCredit:SetShown(a.tsm==true and not a.study)
     if P.showStudy then P.showStudy(f,a) end
-    f.attribution:SetText(a.localData and "Umbral Market link" or "Data by Umbral Market")
-    f.salesCredit:SetText(a.localData and "auctionhouse.tk.gg" or "Sales by auctionhouse.tk.gg")
+    local tk=P.compact or not P.imported
+    f.attribution:SetText(a.localData and (tk and "Auction House link" or "Umbral Market link")
+        or tk and "Data by auctionhouse.tk.gg" or "Data by Umbral Market")
+    f.salesCredit:SetText(a.localData and "auctionhouse.tk.gg" or tk and "Estimated sales" or "Sales by auctionhouse.tk.gg")
     for key,tab in pairs(f.tabs) do
         local active=f.mode==key or (key=="advanced" and (f.mode=="momentum" or f.mode=="demand"))
         tab.bar:SetShown(active)
@@ -417,7 +429,10 @@ local function search()
     end
     local daily=f.mode=="daily" and not auctionDaily and P.dailyFeed()
     local dailyID
-    local snap=not daily and not tsm and P.db.source~="local" and P.last
+    local useImport=not daily and not tsm and P.db.source~="local"
+    local snap=useImport and not P.compact and P.last
+    local compact=useImport and P.compact and P.compact.data.items
+    local packedID
     local localIDs=not daily and (tsm and P.tsmIDs() or P.db.source~="companion" and P.localIDs and P.localIDs())
     local ids,at={},0
     if localIDs then for id in pairs(localIDs) do ids[#ids+1]=id end end
@@ -429,6 +444,10 @@ local function search()
             if daily then
                 dailyID=next(daily.items,dailyID)
                 k=dailyID
+            elseif compact then
+                packedID=next(compact,packedID)
+                k=packedID
+                if not k then compact=nil end
             end
             while not k and snap and bucket<64 do
                 bucket=bucket+1
@@ -454,7 +473,8 @@ local function search()
         end
         C_Timer.After(.015,batch)
     end
-    f.note:SetText(daily and "Searching daily history..." or tsm and "Searching TSM item names..." or "Searching local item names...")
+    f.note:SetText(daily and "Searching daily history..." or tsm and "Searching TSM item names..."
+        or compact and "Searching imported history..." or "Searching local item names...")
     batch()
 end
 local tabInfo={
@@ -560,7 +580,7 @@ local function makePanel()
     f.item=D.text(f,72,63,335,"","GameFontNormalLarge")
     f.age=muted(f,72,87,325,"")
     f.price=D.text(f,522,54,335,"","GameFontHighlightLarge","RIGHT")
-    f.basis=muted(f,530,74,327,"Cheapest 15% per unit",true)
+    f.basis=muted(f,530,74,327,"Price per unit",true)
     f.mode="chart"
     f.tabs={}
     local chart=CreateFrame("Frame",nil,f)
@@ -594,7 +614,7 @@ local function makePanel()
     f.url:SetFontObject(GameFontHighlightSmall)
     local function showLink()
         if series then
-            f.url:SetText(f.mode=="demand" and salesUrl(series.id) or ("https://umbralmarket.com/forever/item/"..series.id))
+            f.url:SetText(itemUrl(series,f.mode))
         end
         f.url:SetFocus() f.url:HighlightText()
     end
@@ -606,12 +626,12 @@ local function makePanel()
     link:SetScript("OnClick",showLink)
     link:SetScript("OnEnter",function() f.note:SetText("Click the item name to select its market link for copying.") end)
     link:SetScript("OnLeave",function() f.note:SetText(f.mode~="chart" and mapNote(f) or f.message or hint(series) or "Shift-click another item to change the chart.") end)
-    f.attribution=muted(f,22,598,200,"Data by Umbral Market",true)
+    f.attribution=muted(f,22,598,200,"",true)
     local credit=CreateFrame("Button",nil,f)
     credit:SetPoint("TOPLEFT",f,"TOPLEFT",22,-591)
     credit:SetSize(200,24)
     credit:SetScript("OnClick",function()
-        f.url:SetText("https://umbralmarket.com/forever")
+        f.url:SetText(importUrl())
         f.url:SetFocus() f.url:HighlightText()
     end)
     f.salesCredit=muted(f,611,598,250,"Sales by auctionhouse.tk.gg")
@@ -825,7 +845,7 @@ local function requestSource(value)
     end
     StaticPopupDialogs[popup]=StaticPopupDialogs[popup] or {
         text="|cffff6565Switch to TradeSkillMaster only?|r\n\n"..
-            "TSM shows minimum buyouts and auction counts. The recorder averages the cheapest 15%% of units and tracks listed quantities.\n\nLocal tracking pauses and recorder data stays out of the charts.\n\n"..
+            "TSM shows minimum buyouts and auction counts. The recorder shows lowest asks and listed quantities. Older imports average the cheapest 15%% of units.\n\nLocal tracking pauses and recorder data stays out of the charts.\n\n"..
             "|cffff8686Missed hours stay blank. Demand estimates and turnover are unavailable.|r\n\n"..
             "Your history is safe. Select another setup to leave TSM mode.",
         button1="Use TSM",button2=CANCEL or "Cancel",
@@ -870,7 +890,7 @@ local function recorderOptions(p)
         features:SetText(P.manual and "Extract Darnast_BPTManual into AddOns beside Better Price Tracker with WoW closed."
             or "Green indicates a recent snapshot. Earlier hours may still be missing.")
         setup:SetText(P.manual and "Select a market and optional item online. Replace only the data folder."
-            or "Priority items recover in batches. Use /reload after the next sync.")
+            or "Recovery runs automatically. Use /reload after the next sync.")
         local fresh=state=="fresh"
         local red=(state=="missing" and P.db.source=="companion") or state=="invalid"
         local r,g,b=1,.75,.23
@@ -905,8 +925,9 @@ local function recorderOptions(p)
             line("Latest full snapshot for "..P.realm.."   /   "..D.realmDate("%d %b %H:%M",P.last.stamp).." realm time")
         elseif P.note then line(P.note) end
         line("For all features, use the native Windows recorder with TSM mode off.")
-        line("Choose Windows recorder for automatic imports. Hourly prices average the cheapest 15% of listed units.")
-        line("Open /bpt and select Daily history for up to 90 completed days of market prices, including items outside the priority list.")
+        line(P.imported and not P.compact and "Hourly import prices average the cheapest 15% of listed units."
+            or "The Windows recorder imports the lowest listed price per unit from auctionhouse.tk.gg for all available items.")
+        line("Open /bpt and select Daily history for up to 90 completed UTC days, where available.")
         line("Advanced > Estimated sales heatmap uses separate estimates from auctionhouse.tk.gg. Strong evidence share counts units with clearer signs of a purchase. Turnover estimates hours of supply.")
         line("Install the optional Windows recorder separately from the CurseForge description. Enable Darnast_BPTData and restart WoW after the first export. Use /reload for later updates.")
         GameTooltip:Show()
@@ -967,7 +988,7 @@ local function options(root)
         {"local","Addon only","Build hourly prices from Auction House searches and scans.",
             "No extra software. Missed hours stay blank. No sales data."},
         {"recorder","Windows recorder","|cff77ee99Recommended|r   /   Automatic hourly and daily prices.",
-            "Windows app. Adds estimated sales and hourly recovery."},
+            "All available items. Lowest asks and estimated sales."},
         {"tsm","TradeSkillMaster","TSM + AppHelper + desktop app. Sync, then log in or /reload.",
             "Minimum buyouts and auction counts. No sales or backfill."},
         {"manual","Manual ZIP","Snapshot and daily prices. Optional hourly data for one item.",
@@ -1013,11 +1034,12 @@ local function options(root)
     gold(controls,18,252,310,"Dedicated Study   /   Assumed odds")
     small(controls,318,253,222,"Average of 3 essences per cast",true)
     small(controls,18,269,536,"Air, Fire, Earth or Water (25% each)   /   For any type, 2, 3 or 4 units (1/3 each)")
-    gold(controls,18,295,200,"Data by Umbral Market")
+    local dataCredit=gold(controls,18,295,200,"")
     local url=D.edit(controls,209,289,320,90)
-    url:SetText("https://umbralmarket.com/forever")
-    url:SetScript("OnMouseUp",function(t) t:SetText("https://umbralmarket.com/forever") t:HighlightText() end)
+    url:SetScript("OnMouseUp",function(t) t:SetText(importUrl()) t:HighlightText() end)
     function P.syncChoices()
+        dataCredit:SetText((P.compact or not P.imported) and "Data by auctionhouse.tk.gg" or "Data by Umbral Market")
+        url:SetText(importUrl())
         local source=P.db.source
         local key=source=="companion" and (P.db.importChoice or (P.manual and "manual" or "recorder")) or source
         local label=key=="auto" and "Auto" or "Imported"

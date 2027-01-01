@@ -66,13 +66,23 @@ function P.studySeries(now)
     end
     local a={id=P.studyID,study=true,now=now,values={},stamp={},units={},listed={},sold={},sure={},parts={},
         localData=source~="companion",tsm=source=="tsm",sourceLabel=source=="tsm" and "TSM minimum"
-            or source=="local" and "Local AH minimum" or "Umbral Market  /  Cheapest 15%"}
+            or source=="local" and "Local AH minimum" or P.compact and "auctionhouse.tk.gg  /  Lowest ask" or "Umbral Market  /  Cheapest 15%"}
     for i,r in ipairs(rewards) do
         a.parts[i]=P.series(r.id,now,source)
+        if a.parts[i].model then a.model={} end
     end
     for h=now-719,now do
         local p,t=aggregate(a.parts,h)
         if p then a.values[h],a.stamp[h],a.latest=p,t,h end
+        if p and a.model then
+            local sum=0
+            for _,part in ipairs(a.parts) do
+                local v=(part.model or part.values)[h]
+                if not v then sum=nil break end
+                sum=sum+v
+            end
+            if sum then a.model[h]=floor(meanUnits*sum/#rewards+.5) end
+        end
         a.units[h]=averageStock(a.parts,h)
         if not a.localData then
             local sold=aggregate(a.parts,h,true)
@@ -177,7 +187,7 @@ function P.showStudy(f,a)
     f.studyStrip:SetShown(a.study==true)
     if not a.study then return end
     if f.mode=="daily" then
-        f.studyCredit:SetText("Daily prices by Umbral Market   /   Assumes equal odds   /   Before AH fees")
+        f.studyCredit:SetText((P.compact and "Daily mean asks by auctionhouse.tk.gg" or "Daily prices by Umbral Market").."   /   Assumes equal odds   /   Before AH fees")
     elseif f.mode=="demand" then
         f.studyCredit:SetText("Sales estimates by auctionhouse.tk.gg   /   Equal weight for each essence")
     else

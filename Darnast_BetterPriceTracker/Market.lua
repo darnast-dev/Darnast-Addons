@@ -89,6 +89,11 @@ function P.umbral(hour,full,rows)
 end
 function P.price(row,id)
     if not row then return end
+    if P.compact then
+        local a=P.compactSeries(id,P.hour())
+        local h=P.hour(row.stamp)
+        return a.values[h],a.units[h]
+    end
     local s=row[id%64+1]
     local _,i=find(s,","..id..":",1,true)
     if not i then return end
@@ -124,12 +129,13 @@ local function itemRows(items,detail)
     return true
 end
 local function validate(t,now)
-    if type(t)~="table" or t.schema~=1 or (t.region~="us" and t.region~="eu")
+    if type(t)~="table" or (t.schema~=1 and t.schema~=2) or (t.region~="us" and t.region~="eu")
         or not integer(t.house,124) or not markets[t.region.."-"..t.house] then return false end
     if not P.marketKey then return false,"Choose an import market in /bpt settings, then /reload." end
     if t.region.."-"..t.house~=P.marketKey then
         return false,(P.manual and "Ignored manual data for " or "Ignored companion data for ")..markets[t.region.."-"..t.house]..". Selected market is "..P.realm.."."
     end
+    if t.schema==2 then return not P.manual and P.validCompact(t,now) end
     if type(t.prices)~="table" or type(t.salesMarket)~="table" or not integer(t.salesAsOf,now)
         or not itemRows(t.salesItem,true) then return false end
     local s=t.seasons
@@ -183,8 +189,8 @@ function P.init()
     loadedMarket=P.db.market
     P.loadImport()
 end
--- The two exports use the same schema. Never combine their prices or
--- sales. Explicit choices stay selected even when that export is absent.
+-- Never combine providers, imports or price bases. The manual ZIP and
+-- older recorders use schema 1. The Auction House recorder uses schema 2.
 function P.importData()
     local choice=P.db.importChoice
     if choice=="manual" then return Darnast_BPTManual,true end
@@ -200,7 +206,7 @@ function P.loadImport()
         data={schema=1,region="eu",house=113,prices=legacy,salesMarket=P.salesMarket,
             salesItem=P.salesItem,salesAsOf=P.salesAsOf or 0,seasons=P.seasons}
     end
-    P.rows,P.salesMarket,P.salesItem={},{},{}
+    P.rows,P.salesMarket,P.salesItem,P.compact={},{},{},nil
     P.archived,P.imported=0,false
     P.seasons,P.last,P.lastRecorded,P.salesAsOf,P.note=nil,nil,nil,nil,nil
     if data==nil then
@@ -211,8 +217,14 @@ function P.loadImport()
     local now=P.hour()
     local valid,note=validate(data,now)
     if not valid then P.note=note or (P.manual and "Invalid ZIP data. Replace Darnast_BPTManual and restart WoW." or "Invalid or incompatible companion data. Check the export, then /reload.") return end
-    legacyActive=data.prices==legacy
     P.imported=true
+    if data.schema==2 then
+        P.openCompact(data,now)
+        if P.last then fullHour=data.stamp end
+        if now-data.stamp>2 then P.note="Prices may be stale. Check the recorder, then /reload." end
+        return
+    end
+    legacyActive=data.prices==legacy
     P.salesItem,P.salesAsOf=data.salesItem,data.salesAsOf
     if data.seasons and data.seasons.asof<=now then P.seasons=data.seasons end
     for h,row in pairs(data.salesMarket) do if h>=now-719 then P.salesMarket[h]=row end end
@@ -232,8 +244,7 @@ function P.loadImport()
     elseif not P.lastRecorded then P.note="No companion prices loaded. Check the export, then /reload."
     elseif now-P.hour(P.lastRecorded)>2 then P.note="Prices may be stale. Check the companion, then /reload." end
 end
--- WoW only sees the imported snapshot. Priority history and sales can be
--- newer than the latest full price hour, regardless of the chart source.
+-- WoW sees only the imported snapshot, independent of the chart source.
 function P.recorderStatus()
     if P.db.market~=loadedMarket then
         return "pending","Reload required","Use /reload to apply your new import market."
@@ -287,13 +298,18 @@ function P.series(id,now,forcedSource)
     if P.localSeries and (source=="local" or (source=="auto" and (not P.imported or otherHouse()))) then
         return P.localSeries(id,now,forcedSource=="local")
     end
-    local a={id=id,now=now,values={},stamp={},units={},sourceLabel="Umbral Market",localData=false}
-    for h=now-719,now do
-        local p,q=P.price(P.rows[h],id)
-        if p and p>0 then
-            a.values[h],a.stamp[h]=p,P.rows[h].stamp
-            a.units[h]=q
-            a.latest=h
+    local a
+    if P.compact then
+        a=P.compactSeries(id,now)
+    else
+        a={id=id,now=now,values={},stamp={},units={},sourceLabel="Umbral Market",localData=false}
+        for h=now-719,now do
+            local p,q=P.price(P.rows[h],id)
+            if p and p>0 then
+                a.values[h],a.stamp[h]=p,P.rows[h].stamp
+                a.units[h]=q
+                a.latest=h
+            end
         end
     end
     -- Select a whole series. Mixing snapshots would change the price basis
@@ -302,13 +318,14 @@ function P.series(id,now,forcedSource)
         local b=P.localSeries(id,now)
         if b.latest and (not a.latest or b.latest>a.latest) then return b end
         if not a.latest then
-            P.attachSales(a)
+            if not a.tk then P.attachSales(a) end
+            if a.note then return a end
             if not a.lastSaleHour and not next(a.listed) and not P.salesItem[id]
                 and not (P.seasons and P.seasons.items[id]) then return b end
             return a
         end
     end
-    P.attachSales(a)
+    if not a.tk then P.attachSales(a) end
     return a
 end
 function P.stats(a,days)
