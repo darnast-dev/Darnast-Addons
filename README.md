@@ -4,7 +4,7 @@
 
 | Download on CurseForge | What it does | Source |
 | --- | --- | --- |
-| [Better Price Tracker](https://www.curseforge.com/wow/addons/better-price-tracker) | Compare hourly and daily prices, spot cheaper hours and explore estimated sales. | [2.9.0](Darnast_BetterPriceTracker/) |
+| [Better Price Tracker](https://www.curseforge.com/wow/addons/better-price-tracker) | Compare hourly and daily prices, spot cheaper hours and explore estimated sales. | [3.0.0](Darnast_BetterPriceTracker/) |
 | [High Frequency Tracker](https://www.curseforge.com/wow/addons/high-frequency-tracker) | Follow five-minute price and supply changes. | [1.11.0](Darnast_HFVP/) |
 | [AH Bottom Tabs Wrapper](https://www.curseforge.com/wow/addons/ah-bottom-tabs-wrapper) | Wrap extra Auction House tabs under Buy so they stay clear of nearby windows. | [1.1.0](Darnast_AHBottomTabsWrapper/) |
 | [Better Buy](https://www.curseforge.com/wow/addons/better-buy-auction-house-watchlist) | Switch between Single and Multiple under one tab. | [2.3.0](Darnast_BetterBuy/) |
@@ -16,7 +16,7 @@
 
 Try the [Better Price Tracker Web App](https://darnast.vercel.app/web-apps/better-price-tracker/) to explore prices and share charts without opening WoW.
 
-**Better Price Tracker** offers a [manual market history ZIP](https://darnast.vercel.app/darnast-addons/better-price-tracker/recorder/#manual) and a [Lua API for other addons](Darnast_BetterPriceTracker/API.md). It can use a separate [Windows recorder](https://github.com/darnast-dev/Better-Price-Tracker-Recorder) for hourly data while the game is closed. The recorder is optional and has its own MIT licence. [Setup and download verification](https://darnast.vercel.app/darnast-addons/better-price-tracker/recorder/).
+**Better Price Tracker** offers a [manual market history ZIP](https://darnast.vercel.app/darnast-addons/better-price-tracker/manual/) and a [Lua API for other addons](Darnast_BetterPriceTracker/API.md). It can use a separate [Windows recorder](https://github.com/darnast-dev/Better-Price-Tracker-Recorder) to collect [Auction House](https://auctionhouse.tk.gg/data/) history for every available item in the selected market while the game is closed. Pair recorder 3.x with addon 3.x or later. The recorder is optional and has its own MIT licence. [Setup and download verification](https://darnast.vercel.app/darnast-addons/better-price-tracker/recorder/).
 
 **Simple ROI** requires [Auctionator](https://www.curseforge.com/wow/addons/auctionator). Install it separately.
 

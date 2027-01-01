@@ -41,6 +41,7 @@ local function addWeek(cells,w,recent)
 end
 local function history(a,cells)
     local weeks={}
+    local values=a.model or a.values
     -- A cast value depends on four quotes, not on how many essences are listed.
     local units=not a.study and a.units or nil
     local function record(h,p,q)
@@ -63,10 +64,10 @@ local function history(a,cells)
             if h<a.now-719 and (oldest or h>t.last) then record(h,tonumber(p),tonumber(q)) end
         end
     end
-    for h=a.now-719,a.now do record(h,a.values[h],units and units[h]) end
+    for h=a.now-719,a.now do record(h,values[h],units and units[h]) end
     local recent={p={},q={}}
     for h=a.now-167,a.now do
-        local p,q=a.values[h],units and units[h]
+        local p,q=values[h],units and units[h]
         if p and p>0 and q~=0 then
             recent.p[#recent.p+1]=p
             if q and q>0 then recent.q[#recent.q+1]=q end

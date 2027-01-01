@@ -1,14 +1,20 @@
-BETTER PRICE TRACKER  2.9.0    /    Darnast    /    WoW Forever
+BETTER PRICE TRACKER  3.0.0    /    Darnast    /    WoW Forever
 
-Choose Shift, Alt or Ctrl for the hover chart.
-Shift remains the default. No recorder update is required.
+NEW IN 3.0.0
+The optional Windows recorder 3.x now uses auctionhouse.tk.gg for
+prices, listed stock and estimated sales. Update this addon before
+using the new recorder. The addon still works on its own and accepts
+2.x exports and manual snapshots. Keep your saved settings and scans.
 
-For EU or US RP and RP-PvP imports, use recorder 2.6.0 or later.
-The addon also works on its own. Keep your 2.x settings and history.
-For automatic daily history on PvP and Normal, use recorder 2.4.0 or later.
-Older 2.x recorders can still supply hourly data for those markets.
+Every available item gets up to 30 days of hourly observations.
+Each chart shows the lowest listed unit price in copper at the time
+of each snapshot. This is an asking price, not a completed sale.
+A thin, unusually cheap listing stays visible in history and summary
+statistics. The price heatmap, Momentum and forecasts limit its
+effect using the last two hours when available. See below for details.
 
-NEW IN 2.9.0
+IN 2.9.0
+Choose Shift, Alt or Ctrl for the hover chart. Shift is the default.
 Press H over an item. Hover over a tab for help.
 - Hourly history shows one price per hour and listed stock. The three
   sales rows have been removed to give the chart more room.
@@ -53,7 +59,7 @@ Click an essence below Hourly history for its own chart.
 
 IN 2.7.0
 Manual snapshot without a desktop app
-https://darnast.vercel.app/darnast-addons/better-price-tracker/recorder/#manual
+https://darnast.vercel.app/darnast-addons/better-price-tracker/manual/
 Choose your market and optionally an item ID for seven days of hourly
 history. Extract Darnast_BPTManual into _forever_\Interface\AddOns
 beside the main addon with WoW closed. Enable it, start WoW, select
@@ -83,12 +89,11 @@ for the full history. Check again in another hour to build a series.
 Each hour without an observation stays blank. An empty chart on a new
 installation is normal. Start with an item you look up regularly.
 
-Using the Windows recorder? After setup or a priority change, leave it
-running while it downloads history in batches. Check Status and coverage
-in the tray. Once the first export is ready, restart WoW and enable
-Better Price Tracker - Local Data. An empty chart may mean history is
-still downloading. Try /reload later to load the next batch. Large
-priority lists can take several hours to finish.
+Using the Windows recorder? Choose your market and AddOns folder,
+then leave it running while it downloads the available market history.
+Once the first export is ready, restart WoW and enable Better Price
+Tracker - Local Data. Use /reload for later updates. An empty chart
+can mean an incomplete download or no listings for that item.
 
 The addon listens to the game's completed searches and browse results.
 A scan such as Auctionator's Full Scan can add many items when WoW
@@ -159,44 +164,35 @@ Addon only or TSM mode the light still reports the imported data, but
 your charts use only your selected source. Use Windows recorder for
 recorder data. See /bpt status for details.
 
-Find the optional free recorder in Better Price Tracker's description
-on CurseForge. After time offline it can recover up to 7 days of hourly
-prices for priority items where the source has data. Recovery runs in
-batches. A recorder status of "Catch-up paused" with pending items
-can mean a normal wait between batches. Check the next scheduled
-market check. Use /reload after the recorder updates its export.
+Find the optional Windows recorder at
+https://darnast.vercel.app/darnast-addons/better-price-tracker/recorder/
+The recorder can recover missed hourly data for the entire selected
+market as long as those observations remain available. It downloads
+market files in bulk. You do not need to configure individual items.
 
-DAILY HISTORY AND PRIORITIES
+DAILY HISTORY
 With Windows recorder selected, press H over an item and choose Daily
-history. Hover over a day to see the market price per unit and the
-change from the day before, when both prices are available. The chart
-shows up to 90 completed UTC days from Umbral Market. It covers base
-items in the daily feed, even if they are outside your priority list.
-Missing days stay blank. Daily data never fills hourly gaps or feeds
-heatmaps or forecasts.
-
-For missed hourly prices and detailed sales, right-click the recorder
-tray icon and choose Priority items. Select profession lists or enter
-one item ID per line. Up to 200 unique items can be selected per market.
-Choose Save priorities. Your changes apply on the next scheduled checks.
-The recorder still collects hourly snapshots for all listed items.
+history. Hover to see the mean of the recorded hourly lowest asks in
+each completed UTC day and the change from the previous day when known.
+The chart shows up to 90 days as the local archive grows. A new install
+can show fewer days. Missing days stay blank. Daily data never fills
+hourly gaps or feeds heatmaps or forecasts. Existing 2.x exports and
+manual snapshots use the daily market price from Umbral Market.
 
 OPTIONAL IMPORTS
 This addon does not include, fetch or run any Windows software. It works
 without a companion. An optional, independently installed Windows
 recorder can collect published snapshots while the game is closed. It
-uses the public Umbral Market and auctionhouse.tk.gg services, stores
+uses the public auctionhouse.tk.gg service, stores
 history on your PC and writes a separate Darnast_BPTData folder. Use
 only a source you trust. Neither Blizzard nor CurseForge supplies or
 endorses this independent program. Restart WoW after the first export.
 Enable both addons, then use /reload to read later snapshots.
 
-Keep the recorder outside AddOns. If upgrading from a 1.x installation,
-disable the old recorder's startup option, quit it and close WoW. Back
-up its entire folder outside AddOns before installing this version.
-Use the separate recorder's first-run EU PvP Horde import to copy
-the archive and priority lists from that backup. Keep the backup.
-The new addon will not read the old Hourly.lua on its own.
+Keep the recorder outside AddOns. Before upgrading, quit the old
+recorder and back up its archive. Older Umbral Market observations
+stay separate from the new lowest-ask history. The addon will not
+read a 1.x Hourly.lua directly.
 
 Use the source and import market buttons in /bpt settings.
   /bpt source auto       Use one complete series at a time. Prefer
@@ -247,8 +243,8 @@ field and switch immediately. The addon listens for normal item links
 and the visible item tooltip. Other addons may also see that click.
 For custom frames that do not expose the item, drag the item to the
 window or use /bpt 13463. Name searches such as /bpt Dreamfoil depend
-on cached names from your local observations or latest full snapshot. /bpt toggles
-the chart. Hold your chosen hover key for the compact graph.
+on cached item names. Recorder 3.x searches the full imported history.
+/bpt toggles the chart. Hold your hover key for the compact graph.
 
 PRICE AND ESTIMATED SALES HEATMAPS
 Use H and select Price heatmap or Advanced > Estimated sales heatmap.
@@ -303,11 +299,16 @@ weekday more influence. The lists show up to three low and three high
 hours, which may be adjacent. Colour strength is relative to the item.
 A flat market may have no clear highs or lows. Patterns can change after a patch.
 
-For EU imports the recorder summarises up to 12 months of locally
-retained history. The game combines these with the latest 30 days
-and the partial weeks at the boundaries. A missing or stale cache
-does not prevent the recent data from working. A new release helps
-only when it includes useful observations for the selected item.
+The new recorder supplies up to 30 days of hourly history to these
+views. Older EU exports may also include weekly summaries. The addon
+does not mix the old market values with the new lowest asks.
+
+A thin quote is flagged when less than 5% of listed stock is within
+5% of the lowest ask and the next ask is over 10% higher. For the
+price heatmap, Momentum and forecasts, the addon uses the median of
+the quote and the two previous hourly quotes. If either hour is
+missing it omits the flagged point from these calculations.
+Raw prices, daily means, listed stock and sales estimates are unchanged.
 
 READING THE CHART
 The 1, 7 and 30 day views show 24, 168 and 720 hourly slots in realm
@@ -339,5 +340,6 @@ when enabling TradeSkillMaster and suggested the confirmation dialog
 fix that shipped in version 2.4.1.
 
 OPTIONAL DATA CREDITS
-Data by Umbral Market  https://umbralmarket.com/forever
-Estimated sales  https://auctionhouse.tk.gg/data/
+Windows recorder 3.x prices, stock and estimated sales
+https://auctionhouse.tk.gg/data/
+Manual and 2.x prices by Umbral Market  https://umbralmarket.com/forever

@@ -105,6 +105,7 @@ function P.chart(parent,x,y,w,h,mini)
                     values="    TSM auctions "..(c.data.units[k] or "-")
                 else
                     values="    Listed units "..(P.listedUnits(c.data,k) or "-")
+                    if c.data.isolated and c.data.isolated[k] then values=values.."    Isolated low ask" end
                 end
             end
             c.readout:SetText(D.realmDate("%a %d %b  %H:%M",when).."    "..tag.."  "..(p and D.money(p) or gap)..values)

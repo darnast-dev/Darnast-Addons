@@ -8,16 +8,17 @@ local function average(t,h)
 end
 local function calculate(c,a)
     local raw,k,d={},{},{}
+    local values=a.model or a.values
     local run,longest,latest=0,0
     -- Warm up before the visible range. A gap restarts both averages.
     for hour=c.first-17,a.now do
-        local price=a.values[hour]
+        local price=values[hour]
         run=price and price>0 and run+1 or 0
         if run>=14 then
             local low,high=price,price
             for i=hour-13,hour-1 do
-                low=math.min(low,a.values[i])
-                high=math.max(high,a.values[i])
+                low=math.min(low,values[i])
+                high=math.max(high,values[i])
             end
             -- A constant range has no relative position.
             if high>low then raw[hour]=100*(price-low)/(high-low) end
@@ -64,6 +65,7 @@ local function describe(c,hour)
     local when=D.realmDate("%a %d %b  %H:%M",hour*3600).." realm time"
     if not a.values[hour] then return when.."     /     No hourly price" end
     local quote=when.."     /     "..D.money(a.values[hour])
+    if a.isolated and a.isolated[hour] then quote=quote.." (isolated ask)" end
     if not c.k[hour] then return quote.."     /     Missing hours or a flat price range" end
     local k=("|cffffcf65%%K  %.1f|r"):format(c.k[hour])
     local d=c.d[hour] and ("|cff63d5ff%%D  %.1f|r"):format(c.d[hour]) or "%D pending"
