@@ -15,9 +15,25 @@ local function text(f,x,y,w,s,align,font)
     return D.text(f,x,y,w,s,font or "GameFontHighlightSmall",align or "LEFT")
 end
 local green,red,gold="|cff8bec9b","|cffff947c","|cffffd16a"
-local function delta(v,buy)
-    local shade=math.abs(v)<.05 and gold or (v<0)==buy and green or red
-    return shade..fmt("%+.1f",v)..(buy and "%" or "").."|r"
+local amber,violet="|cffffb050","|cffc2aaff"
+local function priceDelta(v)
+    if math.abs(v)<.0005 then return gold.."0.0%|r" end
+    return (v<0 and green or red)..fmt("%+.1f%%",v*100).."|r"
+end
+local function whole(v) return math.floor(v+.5) end
+local function salesDelta(v)
+    if not v then return "" end
+    local n=whole(math.abs(v))
+    local s=n==0 and gold.."0" or (v>0 and green.."+" or red.."-")..n
+    return "    /    "..s.."|r units/h vs typical hour"
+end
+local function evidence(c)
+    if c.total==0 then return "N/A","No estimated sales" end
+    if c.unknown then return violet.."Unknown|r",violet.."Evidence breakdown incomplete|r" end
+    local share=(c.share<1 and amber or green)..P.confidence(c.share).."|r"
+    local detail=c.sure==0 and amber.."All estimates use weaker evidence|r"
+        or fmt("%d of %d estimated units have stronger evidence",c.sure,c.total)
+    return share,detail
 end
 local function priceHint(a)
     if a.study then
@@ -48,19 +64,17 @@ local function describe(f,i)
             f.extra:SetText(f.source.study and "This hour needs sales estimates for Air, Fire, Earth and Water."
                 or "Local price scans cannot supply hourly sales estimates.")
         elseif f.source.study then
-            local diff=c.demand and ("    /    "..delta(c.demand,false).." vs typical hour") or ""
-            f.detail:SetText(fmt("%s    /    Median essence sales   %s%.2f units/h|r%s",title,gold,c.median,diff))
+            f.detail:SetText(fmt("%s    /    Median essence sales   %s%d units/h|r%s",title,gold,whole(c.median),salesDelta(c.demand)))
             f.sub:SetText(c.n<2 and "1 of 2 matching weeks. Import this weekday and hour from another week for colour."
-                or fmt("%d matching weeks    /    Average %.2f units/h",c.n,c.mean))
+                or fmt("%d matching weeks    /    Average %d units/h",c.n,whole(c.mean)))
             f.extra:SetText("Each hour gives equal weight to estimated unit sales for Air, Fire, Earth and Water.")
         else
-            local diff=c.demand and ("    /    "..delta(c.demand,false).." vs typical hour") or ""
-            f.detail:SetText(fmt("%s    /    Median est. sales   %s%.1f units/h|r%s",title,gold,c.median,diff))
-            f.sub:SetText(fmt("%d matching week%s    /    Confidence %s    /    Avg volume %s    /    Turnover %s",
-                c.n,c.n==1 and "" or "s",P.confidence(c.share),c.stock and fmt("%.0f",c.stock) or "-",c.turn and P.hoursText(c.turn).." h" or "-"))
-            local evidence=c.unknown and "Evidence breakdown incomplete" or fmt("%d of %d estimated units have stronger evidence",c.sure,c.total)
+            local share,why=evidence(c)
+            f.detail:SetText(fmt("%s    /    Median est. sales   %s%d units/h|r%s",title,gold,whole(c.median),salesDelta(c.demand)))
+            f.sub:SetText(fmt("%d matching week%s    /    Strong evidence share  %s    /    Avg listed  %s    /    Turnover  %s",
+                c.n,c.n==1 and "" or "s",share,c.stock and fmt("%.0f",c.stock) or "-",c.turn and P.hoursText(c.turn).." h" or "-"))
             f.extra:SetText(c.n<2 and "1 of 2 matching weeks. Import this weekday and hour from another week for colour." or
-                fmt("Average %.1f sold/h    /    %s    /    %d paired stock readings",c.mean,evidence,c.m))
+                fmt("Average %d units/h    /    %s    /    %d paired stock readings",whole(c.mean),why,c.m))
         end
         return
     end
@@ -74,21 +88,21 @@ local function describe(f,i)
         return
     end
     if f.source.study then
-        f.detail:SetText(fmt("%s    /    Estimated value per cast %s vs weekly baseline",title,delta(100*c.price,true)))
+        f.detail:SetText(fmt("%s    /    Estimated value per cast %s vs weekly baseline",title,priceDelta(c.price)))
         f.sub:SetText(fmt("%d matching week%s   /   %d complete prices at this hour across days",
             c.n,c.n==1 and "" or "s",c.sameHour))
         f.extra:SetText(c.pooled and "Early estimate across days at this hour. Repeat weeks give this weekday more weight."
-            or "Each essence has equal weight. Lower values favour buyers and higher values favour sellers.")
+            or "Each essence has equal weight. The value per cast is estimated before auction fees.")
         return
     end
     local q=c.supply and fmt(tsm and "Auctions %+.1f%%" or "Listed supply %+.1f%%",100*c.supply)
         or (tsm and "Auction count unknown" or "Supply unknown")
-    f.detail:SetText(fmt("%s    /    %s %s vs weekly baseline    /    %s",title,tsm and "Min buyout" or "Ask",
-        delta(100*c.price,true),q))
-    f.sub:SetText(fmt("%d matching week%s   /   %d prices at this hour across days   /   %d %s",c.n,c.n==1 and "" or "s",
-        c.sameHour,c.m,tsm and "auction counts" or "supply readings"))
+    f.detail:SetText(fmt("%s    /    %s %s vs weekly baseline",title,tsm and "Min buyout" or "Ask",
+        priceDelta(c.price))..(f.hover and "    /    "..q or ""))
+    f.sub:SetText(fmt("%d matching week%s   /   %d prices at this hour across days",c.n,c.n==1 and "" or "s",c.sameHour)
+        ..(f.hover and fmt("   /   %d %s",c.m,tsm and "auction counts" or "supply readings") or ""))
     f.extra:SetText(c.pooled and "Early estimate across days at this hour. Repeat weeks give this weekday more weight."
-        or "Lower prices favour buyers. Stock has a smaller effect. Stronger colours show larger relative differences.")
+        or "Green marks lower prices for buyers. Red marks higher asking prices. Only prices affect the colours.")
 end
 local function reset(f)
     f.selection:Hide()
@@ -133,21 +147,40 @@ function P.makeHeatmap(parent,drop)
     local f=CreateFrame("Frame",nil,parent)
     f:SetPoint("TOP",parent,"TOP",0,-147)
     f:SetSize(778,411)
-    f.heading=text(f,24,3,468,"","LEFT","GameFontNormal")
-    f.count=text(f,499,4,252,"","RIGHT")
-    f.best=text(f,24,28,730,"","LEFT","GameFontHighlight")
-    D.fill(f,24,52,730,1,.36,.29,.19)
-    text(f,24,64,52,"Realm","LEFT","GameFontNormalSmall")
+    f.heading=text(f,24,3,472,"","LEFT","GameFontNormal")
+    f.count=text(f,499,4,255,"","RIGHT")
+    f.first=text(f,24,24,730,"","LEFT","GameFontHighlight")
+    f.second=text(f,24,44,730,"","LEFT","GameFontHighlight")
+    -- The key doubles as a hover target. No tooltip obscures the grid when
+    -- inspecting a cell and the evidence explanation stays accessible.
+    local key=CreateFrame("Frame",nil,f)
+    f.key=key
+    key:SetPoint("TOPLEFT",f,"TOPLEFT",24,-41)
+    key:SetSize(730,19)
+    D.fill(key,0,8,20,4,1,.62,.15)
+    text(key,26,3,252,amber.."Bar length = share with weaker evidence|r")
+    D.fill(key,277,8,20,4,.69,.53,1)
+    text(key,303,3,196,violet.."Evidence unknown|r")
+    text(key,500,3,230,gold.."Strong evidence share  [?]|r","RIGHT")
+    key:EnableMouse(true)
+    key:SetScript("OnEnter",P.explainEvidence)
+    local function hideTip(self)
+        if GameTooltip and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end
+    key:SetScript("OnLeave",hideTip)
+    key:SetScript("OnHide",hideTip)
+    D.fill(f,24,63,730,1,.36,.29,.19)
+    text(f,24,72,52,"Realm","LEFT","GameFontNormalSmall")
     local grid=CreateFrame("Frame",nil,f)
-    grid:SetPoint("TOPLEFT",f,"TOPLEFT",81,-84)
+    grid:SetPoint("TOPLEFT",f,"TOPLEFT",81,-91)
     grid:SetSize(672,182)
-    f.tiles={}
+    f.tiles,f.bars={},{}
     for h=0,23 do
-        local label=text(f,81+28*h,64,27,fmt("%02d",h),"CENTER")
+        local label=text(f,81+28*h,72,27,fmt("%02d",h),"CENTER")
         if h%6==0 then label:SetTextColor(1,.82,.39) end
     end
     for d,name in ipairs(days) do
-        text(f,24,90+(d-1)*26,48,name,"LEFT","GameFontNormal")
+        text(f,24,97+(d-1)*26,48,name,"LEFT","GameFontNormal")
         for h=0,23 do
             local i=(d-1)*24+h+1
             f.tiles[i]=D.fill(grid,h*28+1,(d-1)*26+1,25,22,.18,.19,.21)
@@ -155,20 +188,15 @@ function P.makeHeatmap(parent,drop)
     end
     f.current=outline(grid,1,.82,.32)
     f.selection=outline(grid,1,1,1)
-    f.rank={}
-    for i=1,3 do
-        f.rank[i]=text(grid,0,0,25,tostring(i),"CENTER","GameFontNormalSmall")
-        f.rank[i]:SetTextColor(1,1,1)
-    end
-    f.low=text(f,24,278,96,"","RIGHT")
-    for j=-4,4 do D.fill(f,129+14*(j+4),278,13,11,colour(j/4)) end
-    f.high=text(f,264,278,96,"")
-    D.fill(f,371,278,15,11,colour(nil))
-    text(f,393,278,104,"Too little data")
-    f.legend=text(f,502,278,249,"","RIGHT")
-    D.fill(f,24,299,730,1,.36,.29,.19)
-    f.detail=text(f,19,310,740,"","CENTER","GameFontHighlight")
-    f.sub=text(f,19,333,740,"","CENTER")
+    f.low=text(f,24,283,96,"","RIGHT")
+    for j=-4,4 do D.fill(f,129+14*(j+4),283,13,11,colour(j/4)) end
+    f.high=text(f,264,283,96,"")
+    D.fill(f,371,283,15,11,colour(nil))
+    text(f,393,283,104,"Too little data")
+    f.legend=text(f,502,283,252,"","RIGHT")
+    D.fill(f,24,304,730,1,.36,.29,.19)
+    f.detail=text(f,19,315,740,"","CENTER","GameFontHighlight")
+    f.sub=text(f,19,339,740,"","CENTER")
     f.sub:SetTextColor(.82,.78,.71)
     f.extra=text(f,19,366,740,"","CENTER")
     f.extra:SetTextColor(.83,.79,.71)
@@ -191,6 +219,40 @@ function P.makeHeatmap(parent,drop)
     f.grid=grid
     return f
 end
+local function priceList(r,study,lowest)
+    local title=lowest and green.."Lowest " or red.."Highest "
+    title=title..(study and "value per cast" or "price hours").."|r"
+    local items={}
+    for j,i in ipairs(P.priceHours(r,lowest)) do
+        local c=r.cells[i]
+        local name=c.pooled and fmt("%02d:00",(i-1)%24) or when(i)
+        items[j]=name.."  "..priceDelta(c.price)
+    end
+    local none=lowest and "No hours below baseline" or "No hours above baseline"
+    return title.."      "..(#items>0 and table.concat(items,"        ") or none)
+end
+local function evidenceBar(f,i,c,enabled)
+    local bar=f.bars[i]
+    if not enabled or not c.demand or c.total==0 or c.share==1 then
+        if bar then bar:Hide() end
+        return
+    end
+    if not bar then
+        bar=D.fill(f.grid,((i-1)%24)*28+2,math.floor((i-1)/24)*26+19,23,3,1,.62,.15)
+        bar:SetDrawLayer("OVERLAY")
+        f.bars[i]=bar
+    end
+    -- Length encodes the fraction with weaker evidence, with a one-pixel
+    -- minimum for visibility. Missing counts are a separate visual state.
+    if c.unknown then
+        bar:SetColorTexture(.69,.53,1,1)
+        bar:SetWidth(23)
+    else
+        bar:SetColorTexture(1,.62,.15,1)
+        bar:SetWidth(math.max(1,23*(1-c.share)))
+    end
+    bar:Show()
+end
 function P.paintHeatmap(f,a,mode)
     if a.tsm then mode="buy" end
     if f.source~=a then f.source,f.cache=a,{} end
@@ -199,39 +261,29 @@ function P.paintHeatmap(f,a,mode)
     local r=f.result
     f.mode=mode
     local buy=mode=="buy"
-    local studyHeading=a.study and (buy and "Buy   /   Estimated value per cast" or "Demand   /   Average essence sales per hour")
-    f.heading:SetText((studyHeading or a.tsm and "Buy   /   Minimum buyouts and auctions"
-        or buy and "Buy   /   Asking price vs weekly baseline" or "Demand   /   Estimated units sold per hour").."   /   Realm time")
+    local basis=a.study and "Value per cast" or a.tsm and "Min buyout" or "Asking price"
+    local heading=buy and ("Price heatmap   /   "..basis.." vs weekly baseline") or "Estimated sales heatmap   /   Units per hour"
+    f.heading:SetText(heading.."   /   Realm time")
     f.count:SetText((r.covered>0 and fmt("%d readings   /   ",r.n) or "")..fmt("%d of 168 hours coloured",r.covered))
-    f.low:SetText(red..(a.study and buy and "Higher value" or a.tsm and "Higher buyouts" or buy and "Higher asks" or "Fewer sales").."|r")
-    f.high:SetText(green..(a.study and buy and "Lower value" or a.tsm and "Lower buyouts" or buy and "Lower asks" or "More sales").."|r")
-    local best=P.bestTimes(r,mode)
-    local picks={}
-    for j,label in ipairs(f.rank) do
-        local i=best[j]
-        if i then
-            local c=r.cells[i]
-            label:ClearAllPoints()
-            label:SetPoint("CENTER",f.tiles[i],"CENTER",0,0)
-            label:SetShown(not c.pooled)
-            local name=c.pooled and fmt("%02d:00",(i-1)%24) or when(i)
-            local amount=buy and delta(c.price*100,true) or green..fmt(a.study and "%.2f/h" or "%g/h",c.median).."|r"
-            picks[j]=fmt("%s%d|r  %s  %s",gold,j,name,amount)
-        else label:Hide() end
-    end
-    if #picks>0 then
-        f.best:SetText((buy and "Best hours to buy" or "Best hours by est. sales").."     "..table.concat(picks,"      "))
-    elseif r.covered>0 then
-        f.best:SetText(buy and "No clear price advantage yet" or "No clear demand peak yet")
-    elseif buy then
-        f.best:SetText(priceProgress(r))
+    f.low:SetText(red..(a.study and buy and "Higher value" or buy and "Higher prices" or "Fewer sales").."|r")
+    f.high:SetText(green..(a.study and buy and "Lower value" or buy and "Lower prices" or "More sales").."|r")
+    local showEvidence=not buy and not a.study
+    f.key:SetShown(showEvidence)
+    if buy then
+        f.first:SetText(r.covered>0 and priceList(r,a.study,true) or priceProgress(r))
+        f.second:SetText(r.covered>0 and priceList(r,a.study,false) or repeatHint(r))
+    elseif a.study then
+        f.first:SetText("Each hour averages estimated sales of Air, Fire, Earth and Water. All four estimates are required.")
+        f.second:SetText("Colours compare the median for each hour with a typical hour across the week.")
     else
-        f.best:SetText(fmt("%d hourly estimates      /      %d of 2 matching weeks      /      Same weekday and realm hour",
-            r.n,r.n==0 and 0 or 1))
+        f.first:SetText("Median estimated sales vs a typical hour. Cancelled auctions can look like sales.")
+        f.second:SetText("")
     end
     for i,c in ipairs(r.cells) do
-        local red,green,blue=colour(c[mode] and c[mode]/r.scale)
+        local value=buy and c.price and -c.price or c.demand
+        local red,green,blue=colour(value and value/r.scale)
         f.tiles[i]:SetColorTexture(red,green,blue,1)
+        evidenceBar(f,i,c,showEvidence)
     end
     mark(f.current,r.current)
     f.legend:SetText(gold.."Gold outline   /   Now   "..when(r.current).." realm time|r")

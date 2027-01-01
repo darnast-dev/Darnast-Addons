@@ -4,8 +4,6 @@ local gold={1,.78,.34,1}
 local blue={.37,.82,1,1}
 local muted={.68,.64,.58,1}
 local rule={.29,.24,.19,.8}
-local salesHeadings={"Est. sold / h","Confidence","Turnover (h)"}
-local auctionHeadings={"Auctions"}
 local function unit(p)
     if p>=10000 then return ("%.2fg"):format(p/10000) end
     if p>=100 then return ("%.2fs"):format(p/100) end
@@ -25,7 +23,7 @@ function P.pricePlot(parent,x,y,w,h,mini)
     local bg=c:CreateTexture(nil,"BACKGROUND")
     bg:SetAllPoints()
     bg:SetColorTexture(.065,.066,.078,.96)
-    c.labels={}
+    c.labels,c.grids={},{}
     c.priceTitle=row(c,-90,-21,82,"Price / unit","RIGHT")
     c.priceTitle:SetTextColor(unpack(gold))
 
@@ -33,6 +31,7 @@ function P.pricePlot(parent,x,y,w,h,mini)
         c.labels[i]=row(c,-72,h*(1-i/4)-6,64,"","RIGHT")
         if not mini or i%2==0 then
             local grid=c:CreateTexture(nil,"BORDER")
+            c.grids[i]=grid
             grid:SetPoint("BOTTOMLEFT",0,h*i/4)
             grid:SetSize(w,1)
             grid:SetColorTexture(unpack(rule))
@@ -48,7 +47,7 @@ end
 function P.chart(parent,x,y,w,h,mini)
     local c=P.pricePlot(parent,x,y,w,h,mini)
     c.qtyLabels,c.bars,c.dividers={},{},{}
-    c.volumeTitle=row(c,w-84,-21,138,"Volume (listed units)","RIGHT")
+    c.volumeTitle=row(c,w-158,-21,212,"Volume (listed units)","RIGHT")
     c.volumeTitle:SetTextColor(.92,.71,.49)
     for i=0,4 do
         c.qtyLabels[i]=row(c,w+6,h*(1-i/4)-6,54,"","LEFT")
@@ -72,31 +71,8 @@ function P.chart(parent,x,y,w,h,mini)
         c.tick[i]=D.fill(c.dayAxis,i*step-.5,h,1,4,.62,.53,.35)
     end
     for i=1,3 do c.dayName[i]=row(c.dayAxis,0,h+23,92,"","CENTER") end
-    
-    -- The Shift chart needs only the graph and its axes. The H window
-    -- reuses these cells when switching between day and longer ranges.
-    if not mini then c.columns,c.headings={},{} end
-    for r,name in ipairs(mini and {} or salesHeadings) do
-        local y=h+45+(r-1)*16
-        local heading=row(c,-103,y,78,name,"RIGHT")
-        c.headings[r]=heading
-        heading:SetTextColor(.93,.80,.55)
-        if r==1 then
-            local sep=c:CreateTexture(nil,"BORDER")
-            sep:SetPoint("TOPLEFT",c,"TOPLEFT",-96,-y+4)
-            sep:SetSize(w+118,1)
-            sep:SetColorTexture(unpack(rule))
-        end
-        for i=0,23 do
-            local col=c.columns[i] or {}
-            c.columns[i]=col
-            col[r]=row(c,0,y,40,"","CENTER")
-            if r==1 then col[r]:SetTextColor(.89,.83,.75)
-            elseif r==2 then col[r]:SetTextColor(.65,.85,.95)
-            else col[r]:SetTextColor(.98,.76,.44) end
-        end
-    end
     if not mini then
+        c.baseHeight=h
         c:EnableMouse(true)
         c:SetScript("OnLeave",function()
             c.cursor:Hide()
@@ -124,19 +100,50 @@ function P.chart(parent,x,y,w,h,mini)
                 if c.data.study then
                     tag="|cffffcf65Estimated value / cast|r"
                     gap="Missing one or more essence prices"
-                    values="    Before AH fees"
+                    values="    Before AH fees    "..c.volumeTitle:GetText().."  "..(c.data.units[k] or "-")
                 elseif c.data.tsm then
                     values="    TSM auctions "..(c.data.units[k] or "-")
                 else
-                    local sold,share,q,turn=P.metrics(c.data,k)
-                    values="    Est. sold / h "..(sold or "-").."    Conf. "..P.confidence(share)
-                        .."    Listed "..(q or "-").."    Turnover "..(turn and ("%.2fh"):format(turn) or "-")
+                    values="    Listed units "..(P.listedUnits(c.data,k) or "-")
                 end
             end
             c.readout:SetText(D.realmDate("%a %d %b  %H:%M",when).."    "..tag.."  "..(p and D.money(p) or gap)..values)
         end)
     end
     return c
+end
+-- Leave room for the four reward cards or the TSM auction-count row only
+-- when visible. A normal item gets the entire history area.
+local function layout(c,a)
+    if c.mini then return end
+    local auctions=a.tsm and not a.study
+    local h=c.baseHeight+(a.study and 0 or auctions and 34 or 54)
+    if c.h==h then return end
+    c.h=h
+    c:SetHeight(h)
+    c.cursor:SetHeight(h)
+    c.empty:SetPoint("TOPLEFT",c,"TOPLEFT",0,7-h/2)
+    c.syncHint:SetPoint("TOPLEFT",c,"TOPLEFT",0,-11-h/2)
+    for i=0,4 do
+        c.labels[i]:SetPoint("TOPLEFT",c,"TOPLEFT",-72,6-h*(1-i/4))
+        c.qtyLabels[i]:SetPoint("TOPLEFT",c,"TOPLEFT",c.w+6,6-h*(1-i/4))
+        c.grids[i]:SetPoint("BOTTOMLEFT",0,h*i/4)
+    end
+    for i=0,23 do
+        c.tick[i]:SetPoint("TOPLEFT",c.dayAxis,"TOPLEFT",i*c.w/23-.5,-h)
+    end
+    if auctions and not c.auctions then
+        c.auctions=CreateFrame("Frame",nil,c)
+        c.auctions:SetPoint("TOPLEFT",c,"TOPLEFT",0,-h-45)
+        c.auctions:SetSize(c.w,15)
+        c.columns={}
+        row(c.auctions,-103,0,78,"Auctions","RIGHT"):SetTextColor(.93,.80,.55)
+        for i=0,23 do
+            c.columns[i]=row(c.auctions,0,0,40,"","CENTER")
+            c.columns[i]:SetTextColor(.89,.83,.75)
+        end
+    end
+    if c.auctions then c.auctions:SetShown(auctions==true) end
 end
 local function centre(font,parent,x,y,width,txt)
     font:ClearAllPoints()
@@ -158,45 +165,24 @@ local function axis(c,first,stop)
     local daily=stop-first==23
     local steps=daily and 23 or #c.hours
     local span=stop-first
-    -- AuctionDB counts auctions. It cannot fill the recorder's three sales rows.
-    local headings=c.data.study and {} or c.data.tsm and auctionHeadings or salesHeadings
-    if c.headings then
-        for i,label in ipairs(c.headings) do
-            label:SetText(headings[i] or "")
-            label:SetShown(i<=#headings)
-        end
-    end
+    local columns=c.data.tsm and not c.data.study and c.columns
     -- Snap once to an actual hour, so labels and data always share the
     -- same centre even when a long history does not divide evenly.
     for i=0,23 do
-        local col=c.columns and c.columns[i]
+        local col=columns and columns[i]
         if i<=steps then
             local k=first+math.floor(span*i/steps+.5)
             local x=(k-first)*c.w/span
             if col then
-                col.hour=k
-                local values
-                if c.data.study then
-                    values={}
-                elseif c.data.tsm then
-                    values={P.countText(c.data.units[k])}
-                else
-                    local sold,share,_,turn=P.metrics(c.data,k)
-                    values={P.countText(sold),P.confidence(share),P.hoursText(turn)}
-                end
-                for r=1,#values do
-                    centre(col[r],c,x,c.h+45+(r-1)*16,daily and c.w/23-1 or 46,values[r])
-                    col[r]:Show()
-                end
-                for r=#values+1,#salesHeadings do col[r]:Hide() end
+                centre(col,c.auctions,x,0,daily and c.w/23-1 or 46,P.countText(c.data.units[k]))
+                col:Show()
             end
             if not daily then
                 centre(c.hours[i],c,x,c.h+6,62,D.realmDate("%H:%M",k*3600))
                 centre(c.dates[i],c,x,c.h+21,70,D.realmDate(c.mini and "%d %b" or "%a %d",k*3600))
             end
         elseif col then
-            col.hour=nil
-            for r=1,3 do col[r]:Hide() end
+            col:Hide()
         end
     end
     for i=0,#c.hours do
@@ -258,7 +244,9 @@ local function dash(c,x1,y1,x2,y2)
 end
 -- Each bar uses the same hour as the price, axis and table, even at month scale.
 local function volume(c,a,first,stop)
-    c.volumeTitle:SetText(a.study and "" or a.tsm and "TSM auctions" or "Volume (listed units)")
+    local title=a.tsm and "TSM auctions" or "Volume (listed units)"
+    if a.study then title=a.tsm and "Avg. TSM auctions per essence" or "Avg. listed units per essence" end
+    c.volumeTitle:SetText(title)
     local peak,n=0,0
     for k=first,math.min(stop,a.now) do
         local q=P.listedUnits(a,k)
@@ -314,11 +302,19 @@ local function midnights(c,first,stop)
             local col=c.dividers[used]
             if not col then
                 col=CreateFrame("Frame",nil,c)
-                col:SetSize(1,c.h)
-                for y=1,c.h-2,7 do
-                    D.fill(col,0,y,1.2,2.5,.97,.85,.66,.52)
-                end
+                col.dots={}
                 c.dividers[used]=col
+            end
+            if col.plotHeight~=c.h then
+                col.plotHeight=c.h
+                col:SetSize(1,c.h)
+                local n=0
+                for y=1,c.h-2,7 do
+                    n=n+1
+                    if col.dots[n] then col.dots[n]:Show()
+                    else col.dots[n]=D.fill(col,0,y,1.2,2.5,.97,.85,.66,.52) end
+                end
+                for j=n+1,#col.dots do col.dots[j]:Hide() end
             end
             col:ClearAllPoints()
             col:SetPoint("TOPLEFT",c,"TOPLEFT",(i-first)*c.w/(stop-first),0)
@@ -375,6 +371,7 @@ function P.drawPrices(c,a,first,stop,fc)
     return lo~=nil
 end
 function P.draw(c,a,first,stop,fc)
+    layout(c,a)
     local hasPrice=P.drawPrices(c,a,first,stop,fc)
     axis(c,first,stop)
     volume(c,a,first,stop)

@@ -1,4 +1,4 @@
-Better Price Tracker 2.8.0 for WoW Forever
+Better Price Tracker 2.9.0 for WoW Forever
 Copyright (C) 2026 Darnast
 SPDX-License-Identifier: GPL-3.0-only
 

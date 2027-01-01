@@ -14,12 +14,11 @@ local function slot(h)
     return ((t.wday+5)%7)*24+t.hour+1
 end
 local function bucket()
-    return {n=0,p=0,q=0,m=0,pp=0}
+    return {n=0,p=0,q=0,m=0}
 end
-local function combine(a,n,p,pp,m,q)
+local function combine(a,n,p,m,q)
     a.n=a.n+n
     a.p=a.p+p
-    a.pp=a.pp+pp
     a.m=a.m+m
     a.q=a.q+q
 end
@@ -37,11 +36,13 @@ local function addWeek(cells,w,recent)
     for i,row in pairs(w.bySlot) do
         local p=clamp(row.p/price-1,.35)
         local have=units>0 and row.q and row.q>0
-        combine(cells[i],1,p,p*p,have and 1 or 0,have and clamp(row.q/units-1,1) or 0)
+        combine(cells[i],1,p,have and 1 or 0,have and clamp(row.q/units-1,1) or 0)
     end
 end
 local function history(a,cells)
     local weeks={}
+    -- A cast value depends on four quotes, not on how many essences are listed.
+    local units=not a.study and a.units or nil
     local function record(h,p,q)
         if p and p>0 and q~=0 then
             local i=slot(h)
@@ -62,10 +63,10 @@ local function history(a,cells)
             if h<a.now-719 and (oldest or h>t.last) then record(h,tonumber(p),tonumber(q)) end
         end
     end
-    for h=a.now-719,a.now do record(h,a.values[h],a.units and a.units[h]) end
+    for h=a.now-719,a.now do record(h,a.values[h],units and units[h]) end
     local recent={p={},q={}}
     for h=a.now-167,a.now do
-        local p,q=a.values[h],a.units and a.units[h]
+        local p,q=a.values[h],units and units[h]
         if p and p>0 and q~=0 then
             recent.p[#recent.p+1]=p
             if q and q>0 then recent.q[#recent.q+1]=q end
@@ -85,7 +86,8 @@ local function older(a,cells)
     for i,n,p,pp,m,q in row:gmatch("(%d+):(%d+):(%-?%d+):(%d+):(%d+):(%-?%d+)") do
         i,n,p,pp,m,q=tonumber(i),tonumber(n),tonumber(p),tonumber(pp),tonumber(m),tonumber(q)
         if cells[i] and n>0 and n<=54 and m<=n and abs(p)<=n*3501 and pp<=n*122501 and abs(q)<=m*10000 then
-            combine(cells[i],n,p/10000,pp/1000000,m,q/10000)
+            -- Keep validating the recorder's sum of squares for format compatibility.
+            combine(cells[i],n,p/10000,m,q/10000)
         end
     end
 end
@@ -103,15 +105,10 @@ local function estimate(c,h)
         local weight=(c.m-1)/(c.m+2)
         q=weight*c.q/c.m+(1-weight)*supply
     end
-    local sample=c.n==1 and h or c
-    local noise=math.sqrt(max(0,sample.pp/sample.n-(sample.p/sample.n)^2)/sample.n)
-    local reliability=(.35+.65*c.n/(c.n+2))/(1+noise/.08)
+    -- The same price difference drives the hover, colour and both lists.
+    -- Supply is separate context for the hover only.
     c.price=p
     c.supply=(c.m>=matchingWeeks or (c.m>0 and h.m>=hourSamples)) and q or nil
-    -- Supply is a secondary preference, worth at most three percentage
-    -- points. Avoid strong recommendations for a noisy or thin market.
-    local effect=clamp(.03*q,.75*abs(p))
-    c.buy=(effect-p)*reliability
     c.pooled=c.n==1
 end
 function P.timing(a)
@@ -123,7 +120,7 @@ function P.timing(a)
     older(a,r.cells)
     r.recentHours,r.weekHours=history(a,r.cells)
     for i,c in ipairs(r.cells) do
-        combine(hours[(i-1)%24],c.n,c.p,c.pp,c.m,c.q)
+        combine(hours[(i-1)%24],c.n,c.p,c.m,c.q)
         r.n,r.m=r.n+c.n,r.m+c.m
     end
     local strength={}
@@ -132,34 +129,35 @@ function P.timing(a)
         if c.price then
             r.covered=r.covered+1
             if c.n>=matchingWeeks then r.repeated=r.repeated+1 end
-            strength[#strength+1]=abs(c.buy)
+            strength[#strength+1]=abs(c.price)
         end
     end
     table.sort(strength)
     r.scale=max(.035,strength[math.ceil(#strength*.9)] or 0)
     return r
 end
-function P.bestTimes(r,mode)
+-- Keep adjacent hours when they really are the extremes. Omit differences
+-- that round to zero on screen and list an across-days estimate only once.
+function P.priceHours(r,lowest)
     local list={}
+    local direction=lowest and -1 or 1
     for i,c in ipairs(r.cells) do
-        if c[mode] and c[mode]>=.006 and (mode=="buy" and c.price<0 or mode=="demand" and c.demand>0) then
+        if c.price and direction*c.price>=.0005 then
             list[#list+1]=i
         end
     end
     table.sort(list,function(i,j)
-        local x,y=r.cells[i][mode],r.cells[j][mode]
+        local x,y=r.cells[i].price,r.cells[j].price
         if x==y then return (i-r.current)%168<(j-r.current)%168 end
-        return x>y
+        return direction*x>direction*y
     end)
-    local best={}
+    local best,pooled={},{}
     for _,i in ipairs(list) do
-        local distinct=true
-        for _,j in ipairs(best) do
-            local span=(r.cells[i].pooled or r.cells[j].pooled) and 24 or 168
-            local distance=abs(j-i)%span
-            if min(distance,span-distance)<3 then distinct=false end
+        local hour=(i-1)%24
+        if not r.cells[i].pooled or not pooled[hour] then
+            best[#best+1]=i
+            if r.cells[i].pooled then pooled[hour]=true end
         end
-        if distinct then best[#best+1]=i end
         if #best==3 then break end
     end
     return best

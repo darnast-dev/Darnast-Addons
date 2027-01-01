@@ -168,7 +168,7 @@ function P.makeDaily(parent,drop)
     local plot=P.pricePlot(f,110,91,726,225,false)
     f.plot=plot
     f.title=D.text(f,190,69,510,"","GameFontNormal","CENTER")
-    f.switch=D.button(f,24,62,155,"Auctionator lows",function()
+    f.switch=D.button(f,708,62,155,"Auctionator lows",function()
         f.useAuctionator=not f.useAuctionator
         P.changed()
     end)

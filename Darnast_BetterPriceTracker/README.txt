@@ -1,4 +1,4 @@
-BETTER PRICE TRACKER  2.8.0    /    Darnast    /    WoW Forever
+BETTER PRICE TRACKER  2.9.0    /    Darnast    /    WoW Forever
 
 Choose Shift, Alt or Ctrl for the hover chart.
 Shift remains the default. No recorder update is required.
@@ -8,7 +8,23 @@ The addon also works on its own. Keep your 2.x settings and history.
 For automatic daily history on PvP and Normal, use recorder 2.4.0 or later.
 Older 2.x recorders can still supply hourly data for those markets.
 
-NEW IN 2.8.0
+NEW IN 2.9.0
+Press H over an item. Hover over a tab for help.
+- Hourly history shows one price per hour and listed stock. The three
+  sales rows have been removed to give the chart more room.
+- Daily history shows up to 90 completed days. The Auctionator source
+  switch now sits on the right, clear of the price axis.
+- Price heatmap lists the lowest and highest price hours. Prices alone
+  determine colour and rank. Hover to compare supply.
+- Advanced opens Momentum or the Estimated sales heatmap where available.
+  Older Momentum readings are flagged. Sales use whole units, with
+  indicators for weaker or unknown evidence and no recommended times.
+- Dedicated Study shows average stock per essence and individual counts
+  for the latest complete price hour. TSM counts auctions instead.
+- Find the addon version in /bpt settings. Keep your settings, history
+  and existing recorder. No recorder update is needed.
+
+IN 2.8.0
 Shift-drag the lower-right corner or set Window scale under
 /bpt settings > Charts & controls. The window fits your screen.
 Under Price sources choose one setup. All require this addon.
@@ -19,9 +35,9 @@ Under Price sources choose one setup. All require this addon.
 Auto chooses one series at a time. Explicit recorder and ZIP choices
 never switch exports, even if you have both data addons enabled.
 With Auctioneer installed you can optionally show its current estimate
-on Price history. Its age is unknown. It never supplies chart points.
+on Hourly history. Its age is unknown. It never supplies chart points.
 
-NEW IN 2.7.1
+IN 2.7.1
 Select Dedicated Study beside Search or enter /bpt study to estimate
 the value of a cast when all five professions are at 300. The model
 assumes a 25% chance each for Air, Fire, Earth and Water. It assumes
@@ -30,11 +46,12 @@ These are assumptions, not confirmed drop rates. See /bpt settings.
 
 Gross value per cast equals three times the mean of the four unit
 prices. Missing prices leave gaps. Daily history can also use
-Auctionator daily lows. Buy shows the estimated value per cast.
-Demand averages the four markets' estimated hourly unit sales.
-Click an essence below Price history for its own chart.
+Auctionator daily lows. The price map shows value per cast.
+Estimated sales average all four markets. Volume bars average the four
+listed quantities only when all are known. Missing counts stay blank.
+Click an essence below Hourly history for its own chart.
 
-NEW IN 2.7.0
+IN 2.7.0
 Manual snapshot without a desktop app
 https://recorder-for-better-price-tracker-by-darnast.vercel.app/#manual
 Choose your market and optionally an item ID for seven days of hourly
@@ -44,7 +61,7 @@ Manual ZIP, then open Daily history for completed days. Refresh by
 replacing only Darnast_BPTManual. In Auto mode, Darnast_BPTData
 from the recorder takes priority. The manual ZIP includes a snapshot
 and daily history for available base items. Estimated sales and the
-Demand map require the recorder. No personal API key is needed.
+sales heatmap require the recorder. No personal API key is needed.
 Data by Umbral Market  https://umbralmarket.com/forever
 
 Auctionator users can select Auctionator lows on Daily history for
@@ -125,16 +142,16 @@ app does not backfill the chart. Check /bpt status for the latest sync.
 
 The chart tracks base items. A quote without a usable snapshot time
 appears as a preview only. This can happen on first enable, if the
-helper loads before BPT, or if its data format changes. The Buy
+helper loads before BPT, or if its data format changes. The Price
 heatmap and forecasts need enough dated snapshots. The bars count
 auctions, which may include stacks. TSM supplies no hourly sales
-series for Demand, confidence or turnover. Select Windows recorder for those.
+series for the sales heatmap. Select Windows recorder for those.
 
 RECORDER STATUS IN /BPT SETTINGS
 Green pulses when WoW has a full price snapshot from this hour or
-the previous two hours for the selected market. Amber means the data
-is older or partial, or you need to reload a market change. Red means
-no usable price import loaded. Hover over the panel for details.
+the previous two hours for the selected market. Amber can mean older
+or partial data, a missing optional import or a pending market change.
+Red means a missing selected import or an invalid export. Hover over the panel for details.
 
 WoW cannot tell whether the Windows recorder is installed or running.
 This light describes the latest full price hour. Sales can lag. In
@@ -145,7 +162,9 @@ recorder data. See /bpt status for details.
 Find the optional free recorder in Better Price Tracker's description
 on CurseForge. After time offline it can recover up to 7 days of hourly
 prices for priority items where the source has data. Recovery runs in
-batches. Use /reload after the recorder updates its export.
+batches. A recorder status of "Catch-up paused" with pending items
+can mean a normal wait between batches. Check the next scheduled
+market check. Use /reload after the recorder updates its export.
 
 DAILY HISTORY AND PRIORITIES
 With Windows recorder selected, press H over an item and choose Daily
@@ -231,24 +250,25 @@ window or use /bpt 13463. Name searches such as /bpt Dreamfoil depend
 on cached names from your local observations or latest full snapshot. /bpt toggles
 the chart. Hold your chosen hover key for the compact graph.
 
-BUY AND DEMAND HEATMAPS
-Press H over an item. Open Price history or Buy. Demand uses imports.
-Shift-click or search to change the item without leaving the tab.
-On Buy, green means cheaper asks and red means higher asks.
-On Demand, green means more estimated sales and red fewer. Grey means
-too little history. A gold border marks the current realm hour.
-Each column begins at the displayed hour. Hover for details. The top
-line lists up to three favourable times, spaced at least three hours
-apart. Both maps use all available history regardless of chart range.
+PRICE AND ESTIMATED SALES HEATMAPS
+Use H and select Price heatmap or Advanced > Estimated sales heatmap.
+Each column begins at the displayed hour in realm time. A gold outline
+marks the current hour, grey means too little history. Hover for details.
+Both maps use all suitable history regardless of the chart range.
 
-DEMAND
-The optional recorder supplies this view. Colours compare median estimated sales with the
+ADVANCED > ESTIMATED SALES HEATMAP
+The Windows recorder supplies this view. Green means more estimated
+sales, red means fewer. Colours compare median estimated sales with the
 typical hour for the same item. Each weekday and hour needs at least
 two observations from different weeks. A single observation is visible
 on hover. A measured zero counts. Unobserved hours are skipped.
-The map also shows the mean, weeks observed, average listed units,
-evidence share and hours of supply. The share uses the sum of the
-stronger counts divided by total estimated sales. An incomplete
+Rates are rounded to whole units for display. The map also shows the
+mean, weeks observed, average listed units and hours of supply.
+For individual items the amber bar marks the share with weaker
+evidence. Violet means that the evidence breakdown is missing.
+Hover over Strong evidence share to see how to interpret the figures.
+Strong evidence share divides units with stronger evidence by all
+estimated units sold. An incomplete
 breakdown stays unknown. For turnover, only observations with stock
 and sales are paired. Divide their total listed units by their total
 estimated sales. Your own sale time depends on competing listings.
@@ -262,12 +282,14 @@ means every counted unit had stronger evidence. Neither tells you
 how much activity was missed. There is no 50% reliability threshold.
 All sales of individually selectable gear rely on estimates.
 
-BUY
-Buy favours lower asking prices and ample stock. Hover to see the
-difference from typical weekly prices. An hour without a weekday
-is an early estimate pooled across days.
+PRICE HEATMAP
+Green means lower asking prices, often useful for buying. Red means
+higher asking prices, a possible time to list. A higher asking price
+does not guarantee a sale. Colour and rank reflect price differences
+from weekly medians. Stock is shown separately on hover. A time with
+no weekday is an early estimate pooled across days.
 
-The Buy map uses all suitable hours regardless of the selected chart
+The Price heatmap uses all suitable hours regardless of the selected chart
 range. Every week is compared with its own median to limit distortion
 from price trends. A usable week needs 24 prices. The current week can
 use the last seven days for its baseline until it has 24 readings.
@@ -277,10 +299,9 @@ excluded. A missing quantity leaves a valid price usable.
 
 The first estimate for a slot borrows from the same hour across days
 and needs four readings at that hour. Repeated weeks give the exact
-weekday more influence. Noisy patterns carry less weight. Supply can
-adjust a rating by up to three percentage points without reversing
-the price signal. Colour strength is relative to the item. A flat
-market can show no clear picks. Patterns can change after a patch.
+weekday more influence. The lists show up to three low and three high
+hours, which may be adjacent. Colour strength is relative to the item.
+A flat market may have no clear highs or lows. Patterns can change after a patch.
 
 For EU imports the recorder summarises up to 12 months of locally
 retained history. The game combines these with the latest 30 days
@@ -307,8 +328,8 @@ estimates. The 30-day view is history only.
 
 The right axis measures listed units, or auctions in TSM mode.
 A blank is a missing reading.
-The three rows in H show estimated units sold that hour, confidence
-and hours of stock. These need imported sales. A dash means unavailable.
+See Advanced > Estimated sales heatmap for sales and hours of supply.
+A dash means unavailable. The sales view needs the Windows recorder.
 Outside TSM mode, click an item name to copy its market link.
 
 COMMUNITY CONTRIBUTORS

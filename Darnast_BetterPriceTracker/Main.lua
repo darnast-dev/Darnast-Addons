@@ -1,5 +1,6 @@
 local _,P=...
 local D=DarnastAddons
+local version="2.9.0"
 local panel,tip,launcher,settings,hovered,lastSeen
 local frame=CreateFrame("Frame")
 local series
@@ -38,7 +39,7 @@ local function hint(a)
         if (Darnast_BPTData or Darnast_BPTManual) and not P.imported and P.db.source=="auto" and P.note then return P.note end
         if not a.latest then return "Search this item at the Auction House or run a full scan. Hours without observations stay blank." end
         if a.now-a.latest>2 then return "Older local price. Search this item at the Auction House to refresh it." end
-        return "Local observations. One point per hour. Sales and turnover need optional imported data."
+        return "One local price per hour. Bars show units listed for sale. Missing hours stay blank."
     end
     if P.manual then return P.note end
     if behind() then return "Loaded through "..D.realmDate("%d %b %H:%M",P.lastRecorded)..". Check the recorder and /reload after sync." end
@@ -87,17 +88,16 @@ local function info(f,a)
     else
         f.price:SetText(D.money(a.preview or a.values[a.latest]))
         if a.study then
-            f.lastSales:SetText("Assumed average   /   3 essences per cast")
+            f.summary:SetText("Assumed average   /   3 essences per cast")
             return
         end
         if a.tsm then
             local n=a.preview and a.previewCount or (not a.preview and a.units[a.latest])
-            f.lastSales:SetText(n and ("TSM auctions   /   "..n) or "TSM auction count unavailable")
+            f.summary:SetText(n and ("TSM auctions   /   "..n) or "TSM auction count unavailable")
             return
         end
-        local h=a.lastSaleHour
-        local stamp=h and D.realmDate("%d %b %H:%M",h*3600)
-        f.lastSales:SetText(a.localData and "Local data   /   No market-wide sales" or h and ("|cffe2ab79~"..a.sold[h].." sold by "..stamp.."|r") or "|cffaca59cNo sales data|r")
+        local stock=a.latest and P.listedUnits(a,a.latest)
+        f.summary:SetText(stock and ("Listed units   /   "..stock) or "")
     end
 end
 local TIP_WIDTH,TIP_HEIGHT=740,246
@@ -244,21 +244,21 @@ local function mapNote(f)
     if f.mode=="daily" then return f.daily.note end
     if series.study then
         if f.mode=="demand" and P.manual then return "Manual ZIP contains prices only. Estimated sales require the optional Windows recorder." end
-        if f.mode=="demand" and not series.lastSaleHour then return "Demand needs sales estimates for all four essences in the same hour. Check the recorder and /reload." end
+        if f.mode=="demand" and not series.lastSaleHour then return "This view needs sales estimates for all four essences in the same hour. Check the recorder and /reload." end
         if f.mode=="demand" then return "Average market sales across the four essences. Only hours with estimates for all four count." end
         return "Green marks hours when the estimated reward was cheaper. Casting at a particular hour does not improve your odds."
     end
     if series.tsm then return hint(series) end
     if f.mode=="demand" then
-        if series.localData then return "The local Auction House shows listings. Only imported estimates can populate Demand." end
+        if series.localData then return "The local Auction House shows listings. Sales estimates require the Windows recorder." end
         if P.manual then return "Manual ZIP contains prices only. Estimated sales require the optional Windows recorder." end
         if not series.lastSaleHour then return "No recent sales loaded. Check the recorder and /reload after sync." end
         if series.now-series.lastSaleHour>2 then return "Older estimates only. Check the recorder and /reload after sync." end
-        return "Confidence is the share with stronger evidence. Turnover measures hours of listed stock at the estimated rate."
+        return "Sales are inferred from auction listings. Turnover estimates how many hours the listed stock would last."
     end
     if not series.localData and hint(series) then return hint(series) end
     if not series.latest or series.now-series.latest>2 then return "Historical pattern only. This item has no recent quote." end
-    if f.heat.result.n<504 then return "Early estimates. Hours without a day use a pattern across days. Supply does not measure sales." end
+    if f.heat.result.n<504 then return "Times without a weekday use the same hour across days. Higher asking prices do not guarantee a sale." end
     return "Hover a cell for its history. Percentages compare asks with weekly levels. Listed units do not show sales."
 end
 local function redraw()
@@ -266,32 +266,26 @@ local function redraw()
     local dailyAllowed=P.db.source=="auto" or P.db.source=="companion"
         or (P.db.source=="local" and P.auctionatorDailyAvailable and P.auctionatorDailyAvailable()) or false
     if f.mode=="daily" and not dailyAllowed then f.mode="chart" end
+    local demand=not a.localData and not P.manual
+    if f.mode=="demand" and not demand then f.mode="buy" end
     if a.study and f.mode=="momentum" then f.mode="chart" end
+    f.menu:Hide()
     f.tabs.momentum:SetShown(not a.study)
     local chart,daily=f.mode=="chart",f.mode=="daily"
     info(f,a)
     f.url:SetText((a.study or a.tsm) and "" or f.mode=="demand" and salesUrl(a.id) or ("https://umbralmarket.com/forever/item/"..a.id))
     f.basis:SetText(a.study and "Estimated value per cast   /   Before AH fees" or a.localData and (a.sourceLabel or "Local Auction House") or "Umbral Market   /   Cheapest 15% per unit")
-    if (a.localData or P.manual) and f.mode=="demand" then
-        f.mode="buy"
-        if not a.tsm and not a.study then f.url:SetText("https://umbralmarket.com/forever/item/"..a.id) end
-    end
     f.tabs.daily:SetShown(dailyAllowed)
     if f.dailyAllowed~=dailyAllowed then
         f.dailyAllowed=dailyAllowed
         f.tabs.buy:ClearAllPoints()
         f.tabs.buy:SetPoint("LEFT",dailyAllowed and f.tabs.daily or f.tabs.chart,"RIGHT",4,0)
     end
-    local demand=not a.localData and not P.manual
     f.tabs.demand:SetShown(demand)
-    if f.demandVisible~=demand then
-        f.demandVisible=demand
-        for _,name in ipairs({"demand","momentum"}) do
-            local tab=f.tabs[name]
-            tab:ClearAllPoints()
-            tab:SetPoint("LEFT",(name=="momentum" and demand) and f.tabs.demand or f.tabs.buy,"RIGHT",4,0)
-        end
-    end
+    f.tabs.advanced:SetShown(demand or not a.study)
+    f.tabs.demand:ClearAllPoints()
+    f.tabs.demand:SetPoint("TOPLEFT",f.menu,"TOPLEFT",7,a.study and -7 or -37)
+    f.menu:SetHeight((demand and not a.study) and 72 or 42)
     f.market:SetText(a.tsm and ("Realm time   /   TSM   /   "..(P.tsmMarket or "Player market"))
         or a.localData and "Realm time   /   Local observations" or ("Realm time   /   "..P.realm))
     for _,control in ipairs(f.marketLinks) do control:SetShown(not a.tsm and not a.study) end
@@ -300,7 +294,7 @@ local function redraw()
     f.attribution:SetText(a.localData and "Umbral Market link" or "Data by Umbral Market")
     f.salesCredit:SetText(a.localData and "auctionhouse.tk.gg" or "Sales by auctionhouse.tk.gg")
     for key,tab in pairs(f.tabs) do
-        local active=f.mode==key
+        local active=f.mode==key or (key=="advanced" and (f.mode=="momentum" or f.mode=="demand"))
         tab.bar:SetShown(active)
         if active then tab.title:SetTextColor(1,.84,.39) tab.bg:SetColorTexture(.25,.18,.08,1)
         else tab.title:SetTextColor(.83,.79,.71) tab.bg:SetColorTexture(.12,.095,.08,1) end
@@ -342,9 +336,11 @@ local function redraw()
     local stop=f.first+page-1
     P.draw(f.plot,a,f.first,stop,f.fc)
     f.plot.default=amber.."Price per unit|r   /   |cffe2ab79"..(a.tsm and "TSM auctions" or "Listed units").."|r   /   Hover for exact values"..(f.fc and ice.."      - - -   Forecast|r" or "      Hour ends at tick")
-    if a.study then f.plot.default="Latest complete hour   /   Assumed odds and price per unit   /   Click an essence for its history" end
+    if a.study then
+        f.plot.default="Latest complete hour   /   Price and "..(a.tsm and "auctions" or "listed units").." per essence   /   Click an essence for its history"
+    end
     f.plot.readout:SetText(f.plot.default)
-    f.note:SetText(f.message or hint(a) or (not a.lastSaleHour and "Waiting for sales. Check DemandStatus.txt, then /reload." or a.now-a.lastSaleHour>2 and "Older sales estimates only. Check DemandStatus.txt and /reload." or "Confidence = share with stronger evidence. Volume = listed units. Turnover = hours of supply. A dash means unavailable."))
+    f.note:SetText(f.message or hint(a) or "One price per hour. Bars show units listed for sale. Missing hours stay blank.")
     f.zoomBtn:SetText(f.zoom and "Overview" or "24h zoom")
     f.zoomBtn:SetEnabled(f.finish-f.begin>=24)
     f.back:SetEnabled(f.first>f.begin)
@@ -461,6 +457,77 @@ local function search()
     f.note:SetText(daily and "Searching daily history..." or tsm and "Searching TSM item names..." or "Searching local item names...")
     batch()
 end
+local tabInfo={
+    chart={"Hourly history","One price per hour in realm time. Choose 1, 7 or 30 days. Gaps mean a reading is missing."},
+    daily={"Daily history","One price per completed day, up to 90 days. Imports use UTC. Auctionator lows follow its scan days."},
+    buy={"Price heatmap","See when asking prices tend to be low or high in realm time.",
+        "|cff67df89Green|r means cheaper hours for buying. |cffff887bRed|r means higher prices for listing. A sale is never guaranteed.",
+        "Stronger colours show larger price differences from the weekly median. Grey means too little history."},
+    advanced={"Advanced","Explore price momentum or estimated sales when the selected source supports them."},
+    momentum={"Momentum","See how close prices are to their low or high over the last 14 hourly prices.",
+        "Below 20 is near the low. Above 80 is near the high. Yellow reacts faster than blue.",
+        "Slow Stochastic (14, 3, 3) describes recent prices. It cannot predict a reversal."},
+    demand={"Estimated sales heatmap","Compare typical units sold by weekday and hour. These estimates come from changes in auction listings.",
+        "Green means more estimated sales. Red means fewer. Cancellations can resemble sales."}
+}
+local function makeTabs(f)
+    local tabs=f.tabs
+    local menu=D.panel(f,0,0,222,72)
+    f.menu=menu
+    menu:ClearAllPoints()
+    menu:SetFrameLevel((f:GetFrameLevel() or 0)+20)
+    menu:EnableMouse(true)
+    menu:Hide()
+    local function add(key,parent,w)
+        local desc=tabInfo[key]
+        local tab=CreateFrame("Button",nil,parent)
+        tabs[key]=tab
+        tab:SetSize(w,28)
+        tab.bg=D.fill(tab,0,0,w,28,.13,.10,.08)
+        tab.bar=D.fill(tab,0,26,w,2,1,.77,.29)
+        tab.title=D.text(tab,0,7,w,desc[1],"GameFontNormal","CENTER")
+        local function leave()
+            if GameTooltip:IsOwned(tab) then GameTooltip:Hide() end
+            if not tab.bar:IsShown() then tab.title:SetTextColor(.83,.79,.71) end
+        end
+        tab:SetScript("OnLeave",leave)
+        tab:SetScript("OnHide",leave)
+        tab:SetScript("OnEnter",function()
+            tab.title:SetTextColor(1,.91,.56)
+            GameTooltip:SetOwner(tab,"ANCHOR_RIGHT")
+            GameTooltip:SetText(desc[1])
+            if series and series.study and key=="buy" then
+                GameTooltip:AddLine("Compare the estimated reward per cast by realm hour. Green means lower value and red means higher value. Casting time does not change the odds.",1,.93,.78,true)
+            else
+                for i=2,#desc do GameTooltip:AddLine(desc[i],1,.93,.78,true) end
+            end
+            GameTooltip:Show()
+        end)
+        tab:SetScript("OnClick",function()
+            leave()
+            if key=="advanced" then
+                menu:SetShown(not menu:IsShown())
+            else
+                f.mode=key
+                redraw()
+            end
+        end)
+        return tab
+    end
+    for i,key in ipairs({"chart","daily","buy"}) do
+        local tab=add(key,f,134)
+        tab:SetPoint("TOPLEFT",f,"TOPLEFT",24+(i-1)*138,-111)
+    end
+    local advanced=add("advanced",f,134)
+    advanced:SetPoint("LEFT",tabs.buy,"RIGHT",4,0)
+    local arrow=advanced:CreateTexture(nil,"OVERLAY")
+    arrow:SetTexture("Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up")
+    arrow:SetPoint("RIGHT",advanced,"RIGHT",-6,0)
+    arrow:SetSize(20,20)
+    menu:SetPoint("TOPLEFT",advanced,"BOTTOMLEFT",0,-2)
+    add("momentum",menu,208):SetPoint("TOPLEFT",menu,"TOPLEFT",7,-7)
+    add("demand",menu,208)
+end
 local function makePanel()
     local f=CreateFrame("Frame","DarnastBetterPriceWindow",UIParent,"BackdropTemplate")
     f:SetFrameStrata("DIALOG")
@@ -479,7 +546,7 @@ local function makePanel()
     f:SetBackdropBorderColor(1,.85,.61,1)
     table.insert(UISpecialFrames,"DarnastBetterPriceWindow")
     D.text(f,23,20,297,"Better Price Tracker","GameFontNormalLarge")
-    muted(f,237,23,112,"v2.8.0")
+    muted(f,237,23,112,"v"..version)
     local close=CreateFrame("Button",nil,f,"UIPanelCloseButton")
     close:SetPoint("TOPRIGHT",-5,-5)
     close:SetScript("OnClick",function() f:Hide() end)
@@ -502,22 +569,7 @@ local function makePanel()
     f.chartView=chart
     f.auctioneer=muted(chart,415,57,442,"",true)
     if P.makeStudy then P.makeStudy(f,choose) end
-    for i,key in ipairs({"chart","daily","buy","demand","momentum"}) do
-        local key=key
-        local title=({chart="Price history",buy="Buy heatmap",daily="Daily history",demand="Demand",momentum="Momentum"})[key]
-        local tab=CreateFrame("Button",nil,f)
-        tab:SetPoint("TOPLEFT",f,"TOPLEFT",24+(i-1)*113,-111)
-        tab:SetSize(109,28)
-        tab.bg=D.fill(tab,0,0,109,28,.13,.10,.08)
-        tab.bar=D.fill(tab,0,26,109,2,1,.77,.29)
-        tab.title=D.text(tab,0,7,109,title,"GameFontNormal","CENTER")
-        tab:SetScript("OnClick",function() f.mode=key redraw() end)
-        tab:SetScript("OnEnter",function() tab.title:SetTextColor(1,.91,.56) end)
-        tab:SetScript("OnLeave",function()
-            if f.mode~=key then tab.title:SetTextColor(.83,.79,.71) end
-        end)
-        f.tabs[key]=tab
-    end
+    makeTabs(f)
     f.market=muted(f,590,120,274,"",true)
     f.prices=priceFields(chart,116)
     f.count=muted(chart,736,116,124,"",true)
@@ -529,7 +581,7 @@ local function makePanel()
         if f.zoom then f.zoom=false f.first=nil redraw() else nav(-1) end
     end)
     f.predict=D.button(chart,726,142,139,"Forecast",predict)
-    f.lastSales=small(chart,288,148,312,"")
+    f.summary=small(chart,288,148,312,"")
     f.plot=P.chart(chart,115,194,702,183,false)
     f.plot:EnableMouseWheel(true)
     f.plot:SetScript("OnMouseWheel",function(_,v) nav(v>0 and -1 or 1) end)
@@ -573,7 +625,7 @@ local function makePanel()
     end)
     f.marketLinks={f.url,link,credit,salesLink,f.attribution,f.salesCredit}
     f.tsmCredit=D.text(f,18,598,854,"TradeSkillMaster AuctionDB   /   Minimum buyout and auction count   /   No hourly sales estimates","GameFontHighlightSmall","CENTER")
-    f:SetScript("OnHide",function() f.search:ClearFocus() f.url:ClearFocus() end)
+    f:SetScript("OnHide",function() f.menu:Hide() f.search:ClearFocus() f.url:ClearFocus() end)
     f:Hide()
     return f
 end
@@ -774,7 +826,7 @@ local function requestSource(value)
     StaticPopupDialogs[popup]=StaticPopupDialogs[popup] or {
         text="|cffff6565Switch to TradeSkillMaster only?|r\n\n"..
             "TSM shows minimum buyouts and auction counts. The recorder averages the cheapest 15%% of units and tracks listed quantities.\n\nLocal tracking pauses and recorder data stays out of the charts.\n\n"..
-            "|cffff8686Missed hours stay blank. Demand, sales estimates and turnover are unavailable.|r\n\n"..
+            "|cffff8686Missed hours stay blank. Demand estimates and turnover are unavailable.|r\n\n"..
             "Your history is safe. Select another setup to leave TSM mode.",
         button1="Use TSM",button2=CANCEL or "Cancel",
         OnAccept=function() updateChoice("source","tsm") end,
@@ -816,9 +868,9 @@ local function recorderOptions(p)
         local state,title,detail=P.recorderStatus()
         heading:SetText(P.manual and "Manual ZIP status" or "Windows recorder status")
         features:SetText(P.manual and "Extract Darnast_BPTManual into AddOns beside Better Price Tracker with WoW closed."
-            or "Optional. Recommended for hourly prices, sales estimates and the Demand heatmap.")
+            or "Green indicates a recent snapshot. Earlier hours may still be missing.")
         setup:SetText(P.manual and "Select a market and optional item online. Replace only the data folder."
-            or "Recover up to 7 days of missed hourly prices for priority items when available.")
+            or "Priority items recover in batches. Use /reload after the next sync.")
         local fresh=state=="fresh"
         local red=(state=="missing" and P.db.source=="companion") or state=="invalid"
         local r,g,b=1,.75,.23
@@ -848,14 +900,14 @@ local function recorderOptions(p)
         local function line(t) GameTooltip:AddLine(t,.95,.90,.78,true) end
         line("Manual ZIP option: extract Darnast_BPTManual into AddOns and restart WoW. Select Manual ZIP to use it even when the recorder is enabled.")
         line("Green means the full price snapshot is from this hour or the previous two hours. WoW cannot check whether the app is running.")
-        line("Amber means older or partial data, or a pending market change. Red means no usable import.")
+        line("Amber means older or partial prices, an optional import is missing or a market change is pending. Red means the selected import is missing or invalid.")
         if P.last and P.imported and P.recorderStatus()~="invalid" then
             line("Latest full snapshot for "..P.realm.."   /   "..D.realmDate("%d %b %H:%M",P.last.stamp).." realm time")
         elseif P.note then line(P.note) end
         line("For all features, use the native Windows recorder with TSM mode off.")
         line("Choose Windows recorder for automatic imports. Hourly prices average the cheapest 15% of listed units.")
         line("Open /bpt and select Daily history for up to 90 completed days of market prices, including items outside the priority list.")
-        line("Sales estimates from auctionhouse.tk.gg update separately. Confidence reflects supporting evidence. Turnover estimates hours of supply.")
+        line("Advanced > Estimated sales heatmap uses separate estimates from auctionhouse.tk.gg. Strong evidence share counts units with clearer signs of a purchase. Turnover estimates hours of supply.")
         line("Install the optional Windows recorder separately from the CurseForge description. Enable Darnast_BPTData and restart WoW after the first export. Use /reload for later updates.")
         GameTooltip:Show()
     end)
@@ -895,6 +947,7 @@ local function choiceRow(p,y,title,field,choices)
     sync()
 end
 local function options(root)
+    muted(root,182,21,62,"v"..version,true)
     local p=CreateFrame("Frame",nil,root)
     local controls=CreateFrame("Frame",nil,root)
     p:SetAllPoints(root)
@@ -914,7 +967,7 @@ local function options(root)
         {"local","Addon only","Build hourly prices from Auction House searches and scans.",
             "No extra software. Missed hours stay blank. No sales data."},
         {"recorder","Windows recorder","|cff77ee99Recommended|r   /   Automatic hourly and daily prices.",
-            "Windows app. Adds sales estimates, Demand and recovery."},
+            "Windows app. Adds estimated sales and hourly recovery."},
         {"tsm","TradeSkillMaster","TSM + AppHelper + desktop app. Sync, then log in or /reload.",
             "Minimum buyouts and auction counts. No sales or backfill."},
         {"manual","Manual ZIP","Snapshot and daily prices. Optional hourly data for one item.",
@@ -944,7 +997,7 @@ local function options(root)
     compare:SetPoint("TOPLEFT",p,"TOPLEFT",14,-488)
     compare:SetSize(30,30)
     compare:SetHitRectInsets(0,-400,0,0)
-    gold(p,48,496,496,"Show Auctioneer estimate on Price history")
+    gold(p,48,496,496,"Show Auctioneer estimate on Hourly history")
     small(p,18,518,536,"Optional comparison only. Requires Auctioneer. It adds no points to your charts.")
     compare:SetScript("OnClick",function(self)
         P.db.auctioneer=self:GetChecked() and true or false
@@ -1005,7 +1058,7 @@ local function init()
             local _,syncLabel,syncDetail=P.recorderStatus()
             D.say("Import   /   "..syncLabel.."   /   "..syncDetail)
             if P.db.source=="tsm" then
-                D.say("Better Price Tracker 2.8.0   /   "..P.tsmStatus())
+                D.say("Better Price Tracker "..version.."   /   "..P.tsmStatus())
                 if P.db.item then
                     local a=P.series(P.db.item,P.hour())
                     D.say((itemName(a.id) or ("Item "..a.id)).."   /   "..P.stats(a,7).." dated TSM prices in 168 hours.")
@@ -1014,7 +1067,7 @@ local function init()
                 end
                 return
             end
-            D.say("Better Price Tracker 2.8.0  /  "..P.realm.."  /  Realm time  /  "..P.archived.." archived hours")
+            D.say("Better Price Tracker "..version.."  /  "..P.realm.."  /  Realm time  /  "..P.archived.." archived hours")
             if P.db.item then
                 local series=P.series(P.db.item,P.hour())
                 local n=P.stats(series,7)
@@ -1074,9 +1127,11 @@ frame:RegisterEvent("PLAYER_LOGIN")
 frame:SetScript("OnEvent",function(_,e,button)
     if e=="PLAYER_LOGIN" then init()
     elseif e=="PLAYER_REGEN_ENABLED" and deferred then applyKey()
-    elseif e=="GLOBAL_MOUSE_DOWN" and button=="LeftButton" and panel and panel:IsShown()
-        and IsShiftKeyDown() and not panel:IsMouseOver() then
-        useLink(cursorItem())
+    elseif e=="GLOBAL_MOUSE_DOWN" and panel and panel:IsShown() then
+        if panel.menu:IsShown() and not panel.menu:IsMouseOver() and not panel.tabs.advanced:IsMouseOver() then
+            panel.menu:Hide()
+        end
+        if button=="LeftButton" and IsShiftKeyDown() and not panel:IsMouseOver() then useLink(cursorItem()) end
     elseif e=="AUCTION_HOUSE_SHOW" or e=="AUCTION_HOUSE_CLOSED" then
         if e=="AUCTION_HOUSE_SHOW" then C_Timer.After(0,attach) C_Timer.After(.4,attach) end
         if panel and panel:IsShown() then

@@ -91,9 +91,26 @@ function P.makeMomentum(window,drop)
     window.momentum=f
     f:SetSize(890,415)
     f:SetPoint("TOPLEFT",window,"TOPLEFT",0,-142)
-    D.text(f,25,14,260,"Slow Stochastic  (14, 3, 3)","GameFontNormal")
-    D.text(f,25,40,840,"Where is this item's price within its recent range? Each hour compares one quote with the last 14 hourly prices.")
-    D.text(f,280,15,400,"|cffffcf65%K   Range position|r         |cff63d5ff%D   Smoothed trend|r","GameFontHighlightSmall","CENTER")
+    local label=CreateFrame("Frame",nil,f)
+    label:SetPoint("TOPLEFT",f,"TOPLEFT",25,-10)
+    label:SetSize(226,26)
+    D.text(label,0,4,226,"Momentum   [?]","GameFontNormal")
+    label:EnableMouse(true)
+    label:SetScript("OnEnter",function(self)
+        GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+        GameTooltip:SetText("Slow Stochastic (14, 3, 3)")
+        GameTooltip:AddLine("Each hourly price gets a score from 0 at the 14-hour low to 100 at the high.",1,.94,.82,true)
+        GameTooltip:AddLine("Yellow (%K) averages three scores. Blue (%D) averages three yellow readings.",1,.94,.82,true)
+        GameTooltip:AddLine("Missing hours or a flat range interrupt the lines. Prices can stay high or low for hours.",1,.94,.82,true)
+        GameTooltip:Show()
+    end)
+    local function hide(self)
+        if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+    end
+    label:SetScript("OnLeave",hide)
+    label:SetScript("OnHide",hide)
+    D.text(f,25,40,840,"Each point shows how close prices were to the low or high of the previous 14 hours, including that hour.")
+    D.text(f,280,15,400,"|cffffcf65Faster line  (%K)|r         |cff63d5ffSlower line  (%D)|r","GameFontHighlightSmall","CENTER")
     f.days,f.buttons=7,{}
     for i,v in ipairs({1,7}) do
         local days=v
@@ -127,8 +144,8 @@ function P.makeMomentum(window,drop)
     c.cursor:Hide()
     c.readout=D.text(f,24,313,842,"","GameFontHighlight","CENTER")
     D.fill(f,24,340,842,1,.44,.34,.21)
-    D.text(f,24,353,842,"Above 80 means recent prices were near their high. Below 20 means they were near their low.","GameFontHighlight","CENTER")
-    D.text(f,24,375,842,"|cffffcf65%K|r averages three hourly range positions.  |cff63d5ff%D|r averages the last three %K readings and moves more slowly.","GameFontHighlightSmall","CENTER")
+    D.text(f,24,353,842,"Below 20 means prices were near their recent low. Above 80 means they were near their high.","GameFontHighlight","CENTER")
+    D.text(f,24,375,842,"The |cffffcf65yellow line|r responds faster to price changes. The |cff63d5ffblue line|r smooths out short swings.","GameFontHighlightSmall","CENTER")
     D.text(f,24,396,842,"Prices can stay near either end for hours. This chart cannot predict when a price will turn.","GameFontHighlightSmall","CENTER")
     c:EnableMouse(true)
     c:SetScript("OnReceiveDrag",drop)
@@ -158,14 +175,22 @@ function P.drawMomentum(window,a)
     if c.latest then
         c.empty:SetText("")
         c.hint:SetText("")
-        c.default="Latest reading     /     "..describe(c,c.latest)
+        local lag=a.now-c.latest
+        local status="Latest reading"
+        if lag>2 or (a.latest and c.latest<a.latest) then
+            status="|cffffaa55Older reading  /  "..lag.."h ago|r"
+        end
+        c.default=status.."     /     "..describe(c,c.latest)
     else
         c.empty:SetText("Waiting for consecutive hourly prices")
         c.hint:SetText(c.longest<16 and ("Longest run %d of 16 hours for %%K. Both lines need 18 hours."):format(c.longest)
             or "The price range was flat during the lookback. A reading needs a price change.")
         c.default="Only dated hourly prices count. Daily averages and forecasts stay out of this chart."
     end
-    f.note="Hover for prices and readings in realm time. Missing hours and flat 14-hour ranges leave gaps."
+    f.note="Hover for hourly readings in realm time. Missing hours and flat 14-hour ranges leave gaps."
+    if c.latest and a.latest and c.latest<a.latest then
+        f.note="|cffffaa55Newer prices available.|r The yellow line needs 16 consecutive prices and the blue line needs 18. Flat ranges leave gaps."
+    end
     window.note:SetText(f.note)
     leave(c)
     f:Show()

@@ -61,6 +61,23 @@ function P.confidence(x)
     if x<1 and x>=.995 then return ">99%" end
     return fmt("%.0f%%",100*x)
 end
+function P.explainEvidence(anchor)
+    local t=GameTooltip
+    if not t then return end
+    t:SetOwner(anchor,"ANCHOR_LEFT")
+    t:SetText("Strong evidence share",1,.82,.32)
+    t:AddLine("Of all units estimated sold, what fraction had",1,1,1)
+    t:AddLine("stronger evidence, such as a partially bought stack?",1,1,1)
+    t:AddLine(" ")
+    t:AddLine("0% means all estimated sales used weaker clues.",1,.69,.34)
+    t:AddLine("Unknown means the evidence counts are incomplete.",.8,.73,1)
+    t:AddLine("With no estimated sales, there is no share to report.",.82,.82,.82)
+    t:AddLine(" ")
+    t:AddLine("This percentage does not measure accuracy.",1,1,1)
+    t:AddLine("Cancellations can look like sales. Trades between",.82,.82,.82)
+    t:AddLine("snapshots can go unseen.",.82,.82,.82)
+    t:Show()
+end
 function P.hoursText(v)
     if not v then return "-" end
     if v>0 and v<.005 then return "<.01" end

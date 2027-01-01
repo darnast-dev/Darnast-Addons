@@ -45,6 +45,17 @@ local function aggregate(parts,k,sales)
     if sales then return sum/#rewards end
     return floor(meanUnits*sum/#rewards+.5),stamp
 end
+-- Stock is a separate observation from price or estimated sales. Keep the
+-- actual mean (including known zeros), without multiplying by stack size.
+local function averageStock(parts,h)
+    local sum=0
+    for i=1,#rewards do
+        local q=P.listedUnits(parts[i],h)
+        if not q then return end
+        sum=sum+q
+    end
+    return sum/#rewards
+end
 function P.studySeries(now)
     -- Choose one source for the entire basket. Auto must not fall back to
     -- local for just one stale ingredient in an otherwise imported series.
@@ -62,6 +73,7 @@ function P.studySeries(now)
     for h=now-719,now do
         local p,t=aggregate(a.parts,h)
         if p then a.values[h],a.stamp[h],a.latest=p,t,h end
+        a.units[h]=averageStock(a.parts,h)
         if not a.localData then
             local sold=aggregate(a.parts,h,true)
             if sold then a.sold[h],a.lastSaleHour=sold,h end
@@ -118,6 +130,8 @@ local function explain(button)
     t:AddLine("Each estimate is 3 times the average unit price",1,1,1)
     t:AddLine("of the four essences, before auction fees.",1,1,1)
     t:AddLine("Min and max show how that estimate changed over time.",.85,.85,.85)
+    t:AddLine("Bars average listed units across all four essences.",.85,.85,.85)
+    t:AddLine("TSM counts auctions. Incomplete hours have no bar.",.85,.85,.85)
     local a=button.view
     if a and a.latest and a.parts then
         t:AddLine(" ")
@@ -133,22 +147,24 @@ function P.makeStudy(f,choose)
     f.study:SetScript("OnEnter",explain)
     f.study:SetScript("OnLeave",function() if GameTooltip then GameTooltip:Hide() end end)
     f.studyCredit=D.text(f,18,598,854,"","GameFontHighlightSmall","CENTER")
-    -- Use the space normally reserved for an item's sales and stock.
+    -- Each card uses the latest complete price hour, including its stock.
     local strip=CreateFrame("Frame",nil,f.chartView)
     strip:SetPoint("TOPLEFT",f.chartView,"TOPLEFT",26,-422)
     strip:SetSize(838,50)
-    strip.prices={}
+    strip.prices,strip.stock={},{}
     for i,r in ipairs(rewards) do
         local id,x=r.id,(i-1)*210
         local b=CreateFrame("Button",nil,strip)
         b:SetPoint("TOPLEFT",strip,"TOPLEFT",x,0)
         b:SetSize(207,49)
         local bg=D.fill(b,0,0,207,49,.115,.088,.063)
-        local icon=D.fill(b,10,10,28,28,1,1,1)
+        local icon=D.fill(b,8,10,28,28,1,1,1)
         icon:SetTexture((C_Item and C_Item.GetItemIconByID and C_Item.GetItemIconByID(id))
             or (GetItemIcon and GetItemIcon(id)) or 134400)
-        D.text(b,48,8,153,r.name.."   25%","GameFontNormal")
-        strip.prices[i]=D.text(b,48,27,153,"","GameFontHighlightSmall")
+        D.text(b,42,8,77,r.name.."  25%","GameFontNormal")
+        strip.stock[i]=D.text(b,119,9,81,"","GameFontHighlightSmall","RIGHT")
+        strip.stock[i]:SetTextColor(.92,.71,.49)
+        strip.prices[i]=D.text(b,42,27,158,"","GameFontHighlightSmall")
         b:SetScript("OnClick",function() choose(id) end)
         b:SetScript("OnEnter",function() bg:SetColorTexture(.23,.16,.08,1) end)
         b:SetScript("OnLeave",function() bg:SetColorTexture(.115,.088,.063,1) end)
@@ -168,6 +184,9 @@ function P.showStudy(f,a)
         f.studyCredit:SetText(a.sourceLabel.."   /   Assumes equal odds for each type and quantity   /   Before AH fees")
     end
     for i,label in ipairs(f.studyStrip.prices) do
-        label:SetText(D.money(a.parts[i].values[a.latest]).."  / unit")
+        local part=a.parts[i]
+        local q=a.latest and P.listedUnits(part,a.latest)
+        f.studyStrip.stock[i]:SetText(P.countText(q)..(a.tsm and " auctions" or " listed"))
+        label:SetText(D.money(part.values[a.latest]).."  / unit")
     end
 end

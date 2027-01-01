@@ -4,7 +4,7 @@
 ## IconTexture: Interface\AddOns\Darnast_BetterPriceTracker\Icon.tga
 ## X-Category: Darnast addons
 ## Author: Darnast
-## Version: 2.8.0
+## Version: 2.9.0
 ## OptionalDeps: Darnast_BPTData, Darnast_BPTManual, TradeSkillMaster, Auctionator, Auc-Advanced
 ## Notes: Hold Shift, Alt or Ctrl for prices (choose in /bpt settings). H for history and heatmaps. Optional hourly imports or TradeSkillMaster in /bpt settings.
 ## SavedVariables: Darnast_BetterPriceTrackerDB
