@@ -33,13 +33,14 @@ local D = {
 DarnastAddons = D
 C_Timer = {NewTicker=function(_, update) tick = update end}
 GameTooltip, SlashCmdList = widget(), {}
+UIParent = {GetWidth=function() return 1920 end, GetHeight=function() return 1080 end}
 ClearOverrideBindings = noop
 local bound
 function SetOverrideBindingClick(_, _, key) bound = key end
 function IsShiftKeyDown() return down == "SHIFT" end
 function IsAltKeyDown() return down == "ALT" end
 function IsControlKeyDown() return down == "CTRL" end
-for _, name in ipairs({"Placement", "Market", "Main"}) do
+for _, name in ipairs({"Scale", "Auctioneer", "Placement", "Market", "Main"}) do
     assert(loadfile(addon.."/"..name..".lua"))(addon, P)
 end
 P.chart, P.draw, P.stats, D.placePriceTip = widget, noop, noop, noop

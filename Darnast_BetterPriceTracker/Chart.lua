@@ -121,7 +121,11 @@ function P.chart(parent,x,y,w,h,mini)
             local gap=future and "No forecast" or not c.data.localData and P.rows[k] and P.rows[k].full and "No item price" or "No saved hourly price"
             local values=""
             if not future then
-                if c.data.tsm then
+                if c.data.study then
+                    tag="|cffffcf65Estimated value / cast|r"
+                    gap="Missing one or more essence prices"
+                    values="    Before AH fees"
+                elseif c.data.tsm then
                     values="    TSM auctions "..(c.data.units[k] or "-")
                 else
                     local sold,share,q,turn=P.metrics(c.data,k)
@@ -155,7 +159,7 @@ local function axis(c,first,stop)
     local steps=daily and 23 or #c.hours
     local span=stop-first
     -- AuctionDB counts auctions. It cannot fill the recorder's three sales rows.
-    local headings=c.data.tsm and auctionHeadings or salesHeadings
+    local headings=c.data.study and {} or c.data.tsm and auctionHeadings or salesHeadings
     if c.headings then
         for i,label in ipairs(c.headings) do
             label:SetText(headings[i] or "")
@@ -172,7 +176,9 @@ local function axis(c,first,stop)
             if col then
                 col.hour=k
                 local values
-                if c.data.tsm then
+                if c.data.study then
+                    values={}
+                elseif c.data.tsm then
                     values={P.countText(c.data.units[k])}
                 else
                     local sold,share,_,turn=P.metrics(c.data,k)
@@ -252,7 +258,7 @@ local function dash(c,x1,y1,x2,y2)
 end
 -- Each bar uses the same hour as the price, axis and table, even at month scale.
 local function volume(c,a,first,stop)
-    c.volumeTitle:SetText(a.tsm and "TSM auctions" or "Volume (listed units)")
+    c.volumeTitle:SetText(a.study and "" or a.tsm and "TSM auctions" or "Volume (listed units)")
     local peak,n=0,0
     for k=first,math.min(stop,a.now) do
         local q=P.listedUnits(a,k)
@@ -327,6 +333,7 @@ local function midnights(c,first,stop)
 end
 function P.drawPrices(c,a,first,stop,fc)
     local w,h=c.w,c.h
+    c.priceTitle:SetText(a.study and "Value / cast" or "Price / unit")
     c.data,c.first,c.stop,c.fc,c.hover,c.used=a,first,stop,fc,nil,0
     c.cursor:Hide()
     local lo,hi
@@ -374,6 +381,7 @@ function P.draw(c,a,first,stop,fc)
     midnights(c,first,stop)
     local empty=not hasPrice and c.volumeCount==0
     c.empty:SetText(not empty and "" or
+        a.study and "No complete set of essence prices in this window" or
         a.tsm and "No TSM observations in this window" or "No price or listed volume in this window")
     -- A gap in the selected window or a future forecast is not a first sync.
     c.syncHint:SetText(empty and not a.tsm and not a.latest and first<=a.now and P.historyHint() or "")

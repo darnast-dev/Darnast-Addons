@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Better Professions
 ## Author: Darnast
-## Version: 1.3.0
+## Version: 1.3.1
 ## Category: Darnast addons
 ## IconTexture: Interface\AddOns\Darnast_BetterProfessions\Icon.tga
 ## X-Category: Darnast addons

@@ -1,16 +1,20 @@
-Better Buy 2.2.3   |   Darnast addons   |   WoW Forever
+Better Buy 2.3.0   |   Darnast addons   |   WoW Forever
 
-ONE ADDON, TWO AUCTION HOUSE TABS
-Better Buy (/bb) checks one commodity. Better Buy Multiple (/bbm) watches
-up to ten. Each tab has its own limits, bindings, Test mode and receipts.
-See Multiple/README.txt for the watchlist. Both tabs now say Auto Refresh.
-It repeats searches and pauses on a deal. Buying still takes your input.
-The yellow star means saved, the dark star means unsaved. Both tabs use
-gold, silver and copper icons for prices, totals and limit boxes.
+ONE BETTER BUY TAB
+Open Better Buy at the Auction House. At the top left, choose Single
+for one commodity or Multiple for a watchlist of up to ten. The tab
+reopens in the last mode you used. Type /bb to open Single directly
+or /bbm to open Multiple. Wait for a purchase to finish before switching.
+
+Each mode keeps its own limits, bindings, Auto Refresh, Test mode and
+receipts. Only the visible mode scans. Auto Refresh pauses on a deal.
+Buying still takes your input. Open Settings in the current mode or
+use /bb config for Single and /bbm config for Multiple.
+See Multiple/README.txt for the watchlist.
 
 BULK SNIPING (OPTIONAL)
 Select any commodity and tick Bulk Sniping next to the price limit.
-It is off by default and saved for this item on this tab. No favourite
+It is off by default and saved for this item in this mode. No favourite
 is needed. For scarce items you want even one of, leave it off.
 
 Bulk Sniping skips every single unit, regardless of price. Auto Refresh
@@ -43,7 +47,7 @@ If you already use the separate Darnast_BetterBuyMultiple addon
    to save. Keep the original folder until this step is complete.
 3. Move only Darnast_BetterBuyMultiple out of AddOns with WoW closed.
    Leave WTF intact. Next login, check /bbm, limits and history before
-   spending gold. Each tab remembers its own Auto Refresh preference.
+   spending gold. Each mode remembers its own Auto Refresh preference.
 
 Already removed the old folder? Restore it for the import before editing
 the new watchlist. A populated bundled watchlist takes priority after
@@ -116,7 +120,7 @@ Click Logs beside Settings before starting. Leave the right panel open
 while recording your screen. Recording starts immediately without changing
 Auto Refresh or Test mode. Keep both panels visible. Drag the log to reposition it.
 Clear starts fresh between orders. Scroll to review earlier attempts.
-Leave Logs open to resume on this tab after switching tabs or checking
+Leave Logs open to resume in this mode after switching tabs or checking
 mail. Recording pauses while away. Closing Logs yourself stops recording
 until you open it again. An order in progress can still finish. Rows stay
 in memory until cleared or reloaded. Each buyer remembers its own panel.

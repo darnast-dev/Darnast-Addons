@@ -44,7 +44,7 @@ function M.prepareWatchlist()
                 end
             end)
         end
-        DarnastAddons.say("The old Better Buy Multiple is loaded. Disable it and reload to use the bundled tab. Your bundled data is separate.")
+        DarnastAddons.say("The old Better Buy Multiple is loaded. Disable it and reload to use the bundled mode. Your bundled data is separate.")
     end
     -- Never register two Multiple tabs, bindings or purchase handlers.
     if standalone then return false end

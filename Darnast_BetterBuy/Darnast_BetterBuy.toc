@@ -4,8 +4,8 @@
 ## IconTexture: Interface\AddOns\Darnast_BetterBuy\Icon.tga
 ## X-Category: Darnast addons
 ## Author: Darnast
-## Version: 2.2.3
-## Notes: Better Buy and Better Buy Multiple. Enable Bulk Sniping per commodity to skip all singles and wait for 2+ within your cap.
+## Version: 2.3.0
+## Notes: One Better Buy tab with Single and Multiple modes. Enable Bulk Sniping per commodity to skip all singles and wait for 2+ within your cap.
 ## OptionalDeps: Auctionator
 ## SavedVariables: Darnast_BetterBuyDB, Darnast_BetterBuyWatchDB
 

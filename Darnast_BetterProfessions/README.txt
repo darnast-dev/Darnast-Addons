@@ -1,4 +1,4 @@
-Better Professions v1.3.0  |  WoW Forever
+Better Professions v1.3.1  |  WoW Forever
 
 Exit WoW. Extract the ZIP into _forever_\Interface\AddOns\ and replace
 matching files. Start WoW. Existing icon and vendor settings carry over.
@@ -35,6 +35,11 @@ a gain, red a loss and white zero. Results stay until you recheck them,
 reload or log out. They are snapshots and can go stale. Closing either
 window, changing profession, entering combat or opening a Better Buy tab
 cancels the check. Previous results stay intact. Click again to restart.
+
+If WoW is still loading an item, the check waits up to five seconds
+without using an auction search attempt. If the item fails to load,
+the check continues with other recipes. Hover N/A to identify the
+affected item, then run the profit check again.
 
 Visit your usual supply vendor once per character to learn discounted
 vial, thread and other unlimited-stock gold prices. Revisit if discounts

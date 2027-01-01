@@ -1,4 +1,4 @@
-Better Buy 2.2.3 for WoW Forever
+Better Buy 2.3.0 for WoW Forever
 Copyright (C) 2026 Darnast
 SPDX-License-Identifier: GPL-3.0-only
 

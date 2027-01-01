@@ -10,7 +10,7 @@ end
 local gold,silver,copper=icon("Gold",9),icon("Silver",9),icon("Copper",9)
 local fields={icon("Gold",13),icon("Silver",13),icon("Copper",13)}
 
--- Local to these two tabs. Another addon may have initialized D.money first.
+-- Local to these two modes. Another addon may have initialized D.money first.
 local function coins(n)
     local g,s,c=math.floor(n/10000),math.floor(n/100)%100,n%100
     return (g>0 and g..gold or "")..
@@ -53,4 +53,24 @@ function single.favoriteIcon(texture,saved)
     -- Some client builds lack the AH star pair.
     texture:SetTexture("Interface\\TargetingFrame\\UI-RaidTargetingIcon_1")
     texture:SetAlpha(saved and 1 or .35)
+end
+
+-- Each page owns its header. Only the visible page receives input.
+function single.modeBar(page,width,current)
+    local D=DarnastAddons
+    local start=20
+    if multiple.buildPage then
+        local function choice(label,x,w)
+            local b=D.button(page,x,11,w,label,function() single.openMode(label) end)
+            if label==current then
+                b:Disable()
+                D.fill(b,5,21,w-10,2,1,.8,.22)
+            end
+            return b
+        end
+        page.singleMode=choice("Single",10,62)
+        page.multipleMode=choice("Multiple",74,73)
+        start=158
+    end
+    page.search=D.edit(page,start,11,width-471-start,96,false)
 end

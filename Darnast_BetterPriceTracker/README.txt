@@ -1,4 +1,4 @@
-BETTER PRICE TRACKER  2.7.0    /    Darnast    /    WoW Forever
+BETTER PRICE TRACKER  2.8.0    /    Darnast    /    WoW Forever
 
 Choose Shift, Alt or Ctrl for the hover chart.
 Shift remains the default. No recorder update is required.
@@ -8,14 +8,40 @@ The addon also works on its own. Keep your 2.x settings and history.
 For automatic daily history on PvP and Normal, use recorder 2.4.0 or later.
 Older 2.x recorders can still supply hourly data for those markets.
 
+NEW IN 2.8.0
+Shift-drag the lower-right corner or set Window scale under
+/bpt settings > Charts & controls. The window fits your screen.
+Under Price sources choose one setup. All require this addon.
+1. Addon only records searches and scans while you play.
+2. Windows recorder (recommended) adds automatic imports and sales.
+3. TradeSkillMaster uses TSM snapshots instead of local recording.
+4. Manual ZIP supplies a snapshot, daily and optional hourly prices.
+Auto chooses one series at a time. Explicit recorder and ZIP choices
+never switch exports, even if you have both data addons enabled.
+With Auctioneer installed you can optionally show its current estimate
+on Price history. Its age is unknown. It never supplies chart points.
+
+NEW IN 2.7.1
+Select Dedicated Study beside Search or enter /bpt study to estimate
+the value of a cast when all five professions are at 300. The model
+assumes a 25% chance each for Air, Fire, Earth and Water. It assumes
+2, 3 or 4 units are equally likely (1/3 each), independent of type.
+These are assumptions, not confirmed drop rates. See /bpt settings.
+
+Gross value per cast equals three times the mean of the four unit
+prices. Missing prices leave gaps. Daily history can also use
+Auctionator daily lows. Buy shows the estimated value per cast.
+Demand averages the four markets' estimated hourly unit sales.
+Click an essence below Price history for its own chart.
+
 NEW IN 2.7.0
 Manual snapshot without a desktop app
 https://recorder-for-better-price-tracker-by-darnast.vercel.app/#manual
 Choose your market and optionally an item ID for seven days of hourly
 history. Extract Darnast_BPTManual into _forever_\Interface\AddOns
 beside the main addon with WoW closed. Enable it, start WoW, select
-Auto or Imported, then open Daily history for completed days. Refresh by
-replacing only Darnast_BPTManual. If both are enabled, Darnast_BPTData
+Manual ZIP, then open Daily history for completed days. Refresh by
+replacing only Darnast_BPTManual. In Auto mode, Darnast_BPTData
 from the recorder takes priority. The manual ZIP includes a snapshot
 and daily history for available base items. Estimated sales and the
 Demand map require the recorder. No personal API key is needed.
@@ -24,7 +50,7 @@ Data by Umbral Market  https://umbralmarket.com/forever
 Auctionator users can select Auctionator lows on Daily history for
 completed daily minimums. No daily price becomes an hourly observation.
 For blank charts, use /bpt status to check your source and local scan.
-Choose Local AH and leave the AH open through the scan.
+Choose Addon only and leave the AH open through the scan.
 
 Momentum shows a Slow Stochastic (14,3,3) for recent hourly prices.
 Near 100 means prices are near their recent high. Near 0 means they
@@ -78,16 +104,16 @@ You can set High Frequency Tracker separately in /hf.
 OPTIONAL TRADESKILLMASTER (TSM)
 Already using the TSM Desktop App? Enable TradeSkillMaster and
 TradeSkillMaster_AppHelper. Sync your WoW Forever market, open
-/bpt settings and tick Use TradeSkillMaster (TSM). Read the warning,
+/bpt settings and select TradeSkillMaster. Read the warning,
 choose Use TSM to confirm, then type /reload. Cancel or Escape keeps
 your current source. The same warning appears for /bpt source tsm.
 The option is off by default. You do not need the BPT recorder.
-Untick the box to return to your previous source and history.
+Choose another setup in Price sources to leave TSM. History is kept.
 
 TSM needs its own data for your character's region, realm type and
 faction. Check /bpt status after reloading. The Import market selector
-controls the Windows recorder's data only. If TSM has no matching feed,
-use Local AH or switch back to Auto with a matching recorder export.
+applies to the Windows recorder and manual ZIP only. If TSM has no matching feed,
+use Addon only or switch back to Auto with a matching recorder export.
 
 While enabled, both charts show AuctionDB minimum buyouts and auction
 counts for your character's faction market, even at a neutral AH.
@@ -102,7 +128,7 @@ appears as a preview only. This can happen on first enable, if the
 helper loads before BPT, or if its data format changes. The Buy
 heatmap and forecasts need enough dated snapshots. The bars count
 auctions, which may include stacks. TSM supplies no hourly sales
-series for Demand, confidence or turnover. Use Imported for those.
+series for Demand, confidence or turnover. Select Windows recorder for those.
 
 RECORDER STATUS IN /BPT SETTINGS
 Green pulses when WoW has a full price snapshot from this hour or
@@ -112,8 +138,8 @@ no usable price import loaded. Hover over the panel for details.
 
 WoW cannot tell whether the Windows recorder is installed or running.
 This light describes the latest full price hour. Sales can lag. In
-Local AH or TSM mode the light still reports the imported data, but
-your charts use only your selected source. Use Auto or Imported for
+Addon only or TSM mode the light still reports the imported data, but
+your charts use only your selected source. Use Windows recorder for
 recorder data. See /bpt status for details.
 
 Find the optional free recorder in Better Price Tracker's description
@@ -122,7 +148,7 @@ prices for priority items where the source has data. Recovery runs in
 batches. Use /reload after the recorder updates its export.
 
 DAILY HISTORY AND PRIORITIES
-With Auto or Imported selected, press H over an item and choose Daily
+With Windows recorder selected, press H over an item and choose Daily
 history. Hover over a day to see the market price per unit and the
 change from the day before, when both prices are available. The chart
 shows up to 90 completed UTC days from Umbral Market. It covers base
@@ -159,6 +185,8 @@ Use the source and import market buttons in /bpt settings.
                          when imported prices are missing or over two
                          hours old. Never splice the two charts.
   /bpt source local      Show only observations from the game.
+  /bpt source recorder   Only the Windows recorder export.
+  /bpt source manual     Only the manual ZIP.
   /bpt source companion  Show only matching imported data.
   /bpt source tsm        Confirm TSM. Sync the TSM app, then /reload.
   /bpt market auto       Detect the character's market when possible.

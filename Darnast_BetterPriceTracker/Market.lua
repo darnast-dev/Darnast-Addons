@@ -57,9 +57,17 @@ function P.setSource(key)
         P.db.source="tsm"
         return true,"TradeSkillMaster selected. Use /reload after the TSM app syncs."
     end
-    if not validSource(key) then return false,"Choose auto, local, companion or tsm." end
-    P.db.source=key
-    return true,"Source set to "..key.."."
+    local explicit=key=="recorder" or key=="manual"
+    if not explicit and not validSource(key) then return false,"Choose auto, local, recorder, manual, companion or tsm." end
+    local choice=explicit and key or nil
+    P.db.source=explicit and "companion" or key
+    if choice~=P.db.importChoice then
+        P.db.importChoice=choice
+        P.loadImport()
+    end
+    local name=({recorder="Windows recorder",manual="Manual ZIP",["local"]="Local AH",companion="Imported",auto="Auto"})[key]
+    if explicit and not P.imported then return true,name.." selected. "..P.note end
+    return true,"Source set to "..name.."."
 end
 function P.setMarket(key)
     if key~="auto" and not markets[key] then
@@ -156,6 +164,10 @@ function P.init()
     local key=type(old.openKey)=="string" and old.openKey or "H"
     local id=integer(old.item,10000000) and old.item>0 and old.item or nil
     P.db={days=days,item=id,openKey=key,tooltipSide=old.tooltipSide,
+        auctioneer=old.auctioneer==true,
+        windowScale=type(old.windowScale)=="number" and old.windowScale>=.65 and old.windowScale<=2 and old.windowScale or 1,
+        importChoice=(old.source=="companion" or old.source=="tsm")
+            and (old.importChoice=="recorder" or old.importChoice=="manual") and old.importChoice or nil,
         hoverModifier=(old.hoverModifier=="ALT" or old.hoverModifier=="CTRL") and old.hoverModifier or "SHIFT",
         source=(validSource(old.source) or old.source=="tsm") and old.source or "auto",
         beforeTSM=validSource(old.beforeTSM) and old.beforeTSM or "auto",
@@ -168,11 +180,23 @@ function P.init()
         P.marketKey=ok and result or nil
     else P.marketKey=P.db.market end
     P.realm=markets[P.marketKey] or "Market unknown"
-    local data=Darnast_BPTData or Darnast_BPTManual
-    P.manual=Darnast_BPTData==nil and Darnast_BPTManual~=nil
-    loadedMarket,hasRecorder,fullHour=P.db.market,data~=nil,nil
+    loadedMarket=P.db.market
+    P.loadImport()
+end
+-- The two exports use the same schema. Never combine their prices or
+-- sales. Explicit choices stay selected even when that export is absent.
+function P.importData()
+    local choice=P.db.importChoice
+    if choice=="manual" then return Darnast_BPTManual,true end
+    if choice=="recorder" then return Darnast_BPTData,false end
+    return Darnast_BPTData or Darnast_BPTManual,Darnast_BPTData==nil and Darnast_BPTManual~=nil
+end
+function P.loadImport()
+    local data,manual=P.importData()
+    P.manual=manual
+    hasRecorder,fullHour=data~=nil,nil
     legacyActive=false
-    if data==nil and next(legacy) then
+    if data==nil and not P.db.importChoice and next(legacy) then
         data={schema=1,region="eu",house=113,prices=legacy,salesMarket=P.salesMarket,
             salesItem=P.salesItem,salesAsOf=P.salesAsOf or 0,seasons=P.seasons}
     end
@@ -180,12 +204,13 @@ function P.init()
     P.archived,P.imported=0,false
     P.seasons,P.last,P.lastRecorded,P.salesAsOf,P.note=nil,nil,nil,nil,nil
     if data==nil then
-        P.note="No import loaded. After the first sync, restart WoW and enable Better Price Tracker - Local Data."
+        P.note=P.manual and "No ZIP loaded. Install Darnast_BPTManual beside the addon and restart WoW."
+            or "No import loaded. After the first sync, restart WoW and enable Better Price Tracker - Local Data."
         return
     end
     local now=P.hour()
     local valid,note=validate(data,now)
-    if not valid then P.note=note or "Invalid or incompatible companion data. Check the export, then /reload." return end
+    if not valid then P.note=note or (P.manual and "Invalid ZIP data. Replace Darnast_BPTManual and restart WoW." or "Invalid or incompatible companion data. Check the export, then /reload.") return end
     legacyActive=data.prices==legacy
     P.imported=true
     P.salesItem,P.salesAsOf=data.salesItem,data.salesAsOf
@@ -213,12 +238,16 @@ function P.recorderStatus()
     if P.db.market~=loadedMarket then
         return "pending","Reload required","Use /reload to apply your new import market."
     elseif not hasRecorder then
+        if P.manual then return "missing","No ZIP loaded","Install Darnast_BPTManual beside the addon and restart WoW." end
         return "missing","No data loaded","Enable Darnast_BPTData and restart WoW after the first export."
     elseif not P.imported then
+        if P.manual then return "invalid","Check ZIP","Check your ZIP market and replace the data folder. Restart WoW." end
         return "invalid","Check import","Check the recorder export and import market, then /reload."
     elseif P.manual and fullHour then
         local age=P.hour()-fullHour
         return age>2 and "stale" or "fresh","Manual ZIP   /   "..age.."h old","Replace Darnast_BPTManual and restart WoW to update."
+    elseif P.manual then
+        return "partial","No recent snapshot","Replace Darnast_BPTManual and restart WoW to update."
     elseif not P.lastRecorded then
         return "missing","No prices loaded","No prices in the last 30 days. Check the recorder and /reload."
     elseif not P.last then
@@ -249,13 +278,14 @@ function P.historyHint()
     end
     return "The recorder may still be downloading history. Try /reload later."
 end
-function P.series(id,now)
-    local source=P.db.source
+function P.series(id,now,forcedSource)
+    if P.studyID and id==P.studyID then return P.studySeries(now) end
+    local source=forcedSource or P.db.source
     if source=="tsm" then return P.tsmSeries(id,now) end
     -- Neutral/opposing auctioneers use a separate book. Only an explicit
     -- selection of the companion source should show faction prices there.
     if P.localSeries and (source=="local" or (source=="auto" and (not P.imported or otherHouse()))) then
-        return P.localSeries(id,now)
+        return P.localSeries(id,now,forcedSource=="local")
     end
     local a={id=id,now=now,values={},stamp={},units={},sourceLabel="Umbral Market",localData=false}
     for h=now-719,now do

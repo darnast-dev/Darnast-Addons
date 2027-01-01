@@ -72,7 +72,7 @@ function P.localIDs()
     end
     return ids
 end
-function P.localSeries(id,now)
+function P.localSeries(id,now,minimumOnly)
     local a={id=id,now=now,values={},units={},stamp={},sold={},sure={},listed={},
         sourceLabel="Local Auction House",localData=true}
     local hours=history and history[market()]
@@ -86,7 +86,7 @@ function P.localSeries(id,now)
             local t,q,p,w=unpackRow(row)
             a.units[h]=q
             if p and weighted==nil then
-                weighted=w~=nil
+                weighted=not minimumOnly and w~=nil
                 a.sourceLabel=weighted and "Local AH  /  Cheapest 15%" or "Local AH  /  Minimum buyout"
             end
             if weighted then p=w end

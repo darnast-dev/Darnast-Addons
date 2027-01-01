@@ -1,7 +1,7 @@
 local addon,B=...
 local D,A=DarnastAddons,C_AuctionHouse
 local metadata=(C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-local version=(metadata and metadata(addon,"Version")) or "2.2.3"
+local version=(metadata and metadata(addon,"Version")) or "2.3.0"
 local windowTitle="Better Buy v"..version:gsub("^[vV]","")
 local bus=CreateFrame("Frame")
 local db,p,tab,category,lib,prepared
@@ -1002,9 +1002,9 @@ local function build(ah)
     local mid=math.max(281,math.floor(w*.355))
     local right=w-left-mid-32
     local x=left+16
-    p.search=D.edit(p,20,11,w-549,96,false)
+    B.modeBar(p,w,"Single")
     p.live=CreateFrame("CheckButton",nil,p,"UICheckButtonTemplate")
-    p.live:SetPoint("TOPLEFT",p,"TOPLEFT",w-520,-7)
+    p.live:SetPoint("TOPLEFT",p,"TOPLEFT",w-463,-7)
     p.live:SetScript("OnClick",function(t)
         if paused() then t:SetChecked(db.liveEnabled) return end
         db.liveEnabled=t:GetChecked() and true or false
@@ -1012,9 +1012,9 @@ local function build(ah)
         if not item then status("Choose a commodity to start scanning.") end
         redraw()
     end)
-    D.text(p,w-487,17,99,"Auto Refresh","GameFontNormal")
+    D.text(p,w-430,17,88,"Auto Refresh","GameFontNormal")
     p.health=CreateFrame("Frame",nil,p)
-    p.health:SetPoint("TOPLEFT",w-387,-11)
+    p.health:SetPoint("TOPLEFT",w-342,-11)
     p.health:SetSize(67,24)
     p.health.label=D.text(p.health,0,6,67,"","GameFontHighlightSmall","CENTER")
     p.health:EnableMouse(true)
@@ -1025,10 +1025,10 @@ local function build(ah)
     p.search:SetScript("OnTextChanged",function(_,user)
         if user then editSearch() end
     end)
-    p.searchButton=D.button(p,w-319,11,74,"Search",search)
-    p.refresh=D.button(p,w-241,11,78,"Refresh",refresh,"DarnastBBRefresh")
-    D.button(p,w-159,11,76,"Settings",function() if category then Settings.OpenToCategory(category:GetID()) end end)
-    p.logs=D.button(p,w-79,11,67,"Logs",function()
+    p.searchButton=D.button(p,w-272,11,63,"Search",search)
+    p.refresh=D.button(p,w-207,11,70,"Refresh",refresh,"DarnastBBRefresh")
+    D.button(p,w-135,11,72,"Settings",function() if category then Settings.OpenToCategory(category:GetID()) end end)
+    p.logs=D.button(p,w-61,11,51,"Logs",function()
         queryAt,searchMS=nil,nil
         B.toggleLog(ah)
     end)
@@ -1267,15 +1267,37 @@ local function position(ah)
         tab:SetPoint("TOPLEFT",ah,"BOTTOMLEFT",98,-2)
     end
 end
+-- One display-mode frame for both pages. The panels retain their existing
+-- OnHide/OnShow lifecycle, including binding handoff and scan suspension.
+local surface,watch
+local function showMode()
+    if watch and db.lastMode=="Multiple" then
+        p:Hide()
+        watch:Show()
+    else
+        if watch then watch:Hide() end
+        p:Show()
+    end
+end
 local function attach()
     local ah=AuctionHouseFrame
     if not ah or not D.open or not A then return end
     if tab then position(ah) return end
     build(ah)
+    if B.Multiple.buildPage then watch=B.Multiple.buildPage(ah) end
+    surface=CreateFrame("Frame",nil,ah)
+    surface:SetAllPoints(ah)
+    surface:EnableMouse(false)
+    surface:Hide()
+    surface:SetScript("OnShow",showMode)
+    surface:SetScript("OnHide",function()
+        p:Hide()
+        if watch then watch:Hide() end
+    end)
     -- Let Auctionator's tab library run its normal display-mode transitions.
     -- A visible proxy beside Buy keeps the native tab IDs and ordering intact.
     local l=LibStub and LibStub("LibAHTab-1-0",true)
-    if l and l.CreateTab and ah.Tabs and pcall(l.CreateTab,l,"DarnastBetterBuy",p,"Better Buy",windowTitle) then
+    if l and l.CreateTab and ah.Tabs and pcall(l.CreateTab,l,"DarnastBetterBuy",surface,"Better Buy",windowTitle) then
         lib=l
         local proxy=l:GetButton("DarnastBetterBuy")
         proxy:SetAlpha(0)
@@ -1296,39 +1318,46 @@ local function attach()
     if PanelTemplates_TabResize then PanelTemplates_TabResize(tab,18,nil,84) end
     position(ah)
     tab:SetScript("OnClick",function()
-        if not shown() then open() end
+        open(db.lastMode)
     end)
     if PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(tab) end
-    p:HookScript("OnShow",function() if PanelTemplates_SelectTab then PanelTemplates_SelectTab(tab) end end)
-    p:HookScript("OnHide",function() if PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(tab) end end)
+    surface:HookScript("OnShow",function() if PanelTemplates_SelectTab then PanelTemplates_SelectTab(tab) end end)
+    surface:HookScript("OnHide",function() if PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(tab) end end)
     if not lib and ah.SetDisplayMode then
-        hooksecurefunc(ah,"SetDisplayMode",function() if p:IsShown() then p:Hide() end end)
+        hooksecurefunc(ah,"SetDisplayMode",function() if surface:IsShown() then surface:Hide() end end)
     end
     for _,t in ipairs(ah.Tabs or {}) do
         if t~=tab then
             t:HookScript("OnClick",function(clicked)
-                if clicked~=tab and p:IsShown() then p:Hide() end
+                if clicked~=tab and surface:IsShown() then surface:Hide() end
             end)
         end
     end
 end
-open=function()
+open=function(mode)
     if not D.open then D.say("Visit the auction house to use Better Buy.") return end
     if not tab then attach() end
     if not tab then return end
-    if shown() then return end
+    local multiple=watch and mode=="Multiple"
+    if (multiple and paused()) or (not multiple and watch and B.Multiple.orderPending()) then
+        D.say("Wait for the current purchase to finish before switching modes.")
+        return
+    end
+    if watch then db.lastMode=multiple and "Multiple" or "Single" end
+    if surface:IsShown() then showMode() return end
     if lib then lib:SetSelected("DarnastBetterBuy")
     else
         local ah=AuctionHouseFrame
         if ah.SetDisplayMode then ah:SetDisplayMode({}) ah.displayMode=nil end
         for _,t in ipairs(ah.Tabs or {}) do if PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(t) end end
         if ah.SetTitle then ah:SetTitle(windowTitle) end
-        p:Show()
+        surface:Show()
     end
 end
+B.openMode=open
 local function options(panel)
     D.text(panel,16,50,460,"Click a binding, then press a key or scroll over the button.")
-    D.text(panel,16,70,460,"Only active in Better Buy. Escape cancels a change.")
+    D.text(panel,16,70,460,"Only active in Single mode. Escape cancels a change.")
     local capture
     local buttons={}
     local function done()
@@ -1450,7 +1479,7 @@ local function options(panel)
     end)
     D.text(panel,16,475,465,"Bulk 2+ uses Ready check, or Map ping if Ready check is your usual tone.","GameFontHighlightSmall")
     toggle(12,493,"waitForReady","Wait for AH readiness before Buy (v1.1.6 behaviour)",435)
-    D.text(panel,16,533,485,"Open Logs on the Better Buy tab to record real purchase timings.","GameFontHighlightSmall")
+    D.text(panel,16,533,485,"Open Logs in Single mode to record real purchase timings.","GameFontHighlightSmall")
     done()
 end
 local function init()
@@ -1477,7 +1506,7 @@ local function init()
         if s=="log" then B.logWindow()
         elseif s=="clearlog" then B.clearLog()
         elseif s=="config" and category then Settings.OpenToCategory(category:GetID())
-        else open() end
+        else open("Single") end
     end
     D.register(bus,[[AUCTION_HOUSE_SHOW AUCTION_HOUSE_CLOSED AUCTION_HOUSE_BROWSE_RESULTS_UPDATED
         AUCTION_HOUSE_BROWSE_RESULTS_ADDED COMMODITY_SEARCH_RESULTS_UPDATED COMMODITY_SEARCH_RESULTS_ADDED
@@ -1486,6 +1515,7 @@ local function init()
         AUCTION_HOUSE_THROTTLED_MESSAGE_SENT AUCTION_HOUSE_THROTTLED_MESSAGE_QUEUED
         PLAYER_REGEN_ENABLED PLAYER_REGEN_DISABLED
         UI_ERROR_MESSAGE ADDON_ACTION_BLOCKED ADDON_ACTION_FORBIDDEN AUCTION_HOUSE_BROWSE_FAILURE]])
+    if D.open then C_Timer.After(0,attach) end
     C_Timer.NewTicker(.1,function()
         local now=GetTime()
         if (phase=="book" and now>=deadline) or (liveRequest and now>=liveRequest) then
@@ -1569,12 +1599,13 @@ local function handleEvent(_,e,arg,amount)
             local ok,err=pcall(attach)
             if not ok then B.trace("ERROR attach",err) D.say("Tab setup failed. See /bb log.") end
         else attach() end
+        C_Timer.After(0,function() if D.open and tab then position(AuctionHouseFrame) end end)
     end)
     elseif e=="AUCTION_HOUSE_CLOSED" then
         lastNative=nil
-        if p then p:Hide() end
+        if surface then surface:Hide() end
         bind()
-    elseif e=="PLAYER_REGEN_ENABLED" then bind()
+    elseif e=="PLAYER_REGEN_ENABLED" then bind() if D.open and tab then position(AuctionHouseFrame) end
     elseif e=="PLAYER_REGEN_DISABLED" and phase=="quote" then finish("Cancelled in combat.")
     elseif e=="PLAYER_LOGIN" then init() end
 end

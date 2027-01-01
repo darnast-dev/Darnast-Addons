@@ -2,6 +2,7 @@ local _,P=...
 local D,A=DarnastAddons,C_AuctionHouse
 local pass,pending
 local sentAt,quiet=-2,0
+local itemLoadTimeout=5
 local markets={}
 local function buying()
     return D.busy or D.liveBuy or (DarnastBBRefresh and DarnastBBRefresh:IsVisible())
@@ -30,7 +31,8 @@ function P.state()
     if not pass then return P.message or "Check profit" end
     local now=GetTime()
     local wait=not D.ready() or now<quiet or now<(D.blockUntil or 0)
-    return (wait and "AH busy" or pass.label).."  "..(pass.index-1).." / "..#pass.list
+    local label=pass.loading and (P.ru and "Загрузка предмета" or "Loading item") or pass.label
+    return (wait and "AH busy" or label).."  "..(pass.index-1).." / "..#pass.list
 end
 
 function P.forRecipe(id)
@@ -56,7 +58,7 @@ function P.start(favorites)
         return
     end
     pass={scope=favorites and "favorites" or "all",list=list,index=1,books={},tries={},staged={},label=favorites and "Favorites" or "All",
-        profession=P.profession(),last=GetTime(),priced=0,notes={},vendors={}}
+        profession=P.profession(),last=GetTime(),priced=0,notes={},vendors={},unloaded={}}
     P.scan()
 end
 
@@ -89,14 +91,23 @@ local function nextItem()
                 end
             end
             if not vendorID then
-                if missing(r.output) then return r.output end
+                local unloaded=pass.unloaded[r.output] and r.output
+                if not unloaded and missing(r.output) then return r.output end
                 local out=pass.books[r.output]
                 if out and out.sale then
                     for _,m in ipairs(r.mats) do
-                        if not P.vendor(m.id) and missing(m.id) then return m.id end
+                        if not P.vendor(m.id) then
+                            if pass.unloaded[m.id] then unloaded=m.id break end
+                            if missing(m.id) then return m.id end
+                        end
                     end
                 end
-                estimate,reason=P.quote(r,pass)
+                if unloaded then
+                    reason=P.ru and ("Не удалось загрузить данные предмета «"..D.name(unloaded).."». Повторите проверку прибыли.")
+                        or ("Item data did not load for "..D.name(unloaded)..". Run the profit check again.")
+                else
+                    estimate,reason=P.quote(r,pass)
+                end
             end
         else
             reason=P.ru and "Нет товара или фиксированного набора реагентов" or "No fixed product or ingredients"
@@ -256,10 +267,19 @@ function P.scan()
     local key=A.MakeItemKey(id)
     local info=A.GetItemKeyInfo(key)
     if not info then
-        if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
-        pass.tries[id]=(pass.tries[id] or 0)+1
+        -- A cold item cache is not an auction search. Ask once and poll on
+        -- the existing ticker. Shared items only wait once per profit check.
+        if not pass.loading or pass.loading.id~=id then
+            pass.loading={id=id,untilTime=now+itemLoadTimeout}
+            if C_Item and C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(id) end
+        elseif now>=pass.loading.untilTime then
+            pass.unloaded[id]=true
+            pass.loading=nil
+            pass.last=now
+        end
         return
     end
+    pass.loading=nil
     pass.tries[id]=(pass.tries[id] or 0)+1
     if info.isEquipment and C_Item and C_Item.GetDetailedItemLevelInfo then
         local level=C_Item.GetDetailedItemLevelInfo(id)

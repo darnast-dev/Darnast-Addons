@@ -1,4 +1,4 @@
-Better Buy Multiple v2.2.3  |  Darnast addons  |  WoW Forever
+Better Buy Multiple v2.3.0  |  Darnast addons  |  WoW Forever
 
 Purchase history and log timestamps use realm time.
 
@@ -17,13 +17,13 @@ The optional Bulk Sniping check is separate from the trend.
 The trend adds no searches, changes no limits and never buys anything.
 
 Installation
-The Multiple tab ships inside Darnast_BetterBuy. Use the main README.txt
+The Multiple mode ships inside Darnast_BetterBuy. Use the main README.txt
 for the one-login upgrade from the old standalone package. Keep the
-Multiple directory inside Better Buy. This tab retains its own watchlist,
+Multiple directory inside Better Buy. This mode retains its own watchlist,
 settings, purchase history, test log and pending-order checks.
 
 First run
-1. Open Better Buy Multiple beside Better Buy at the auction house, or
+1. Open Better Buy at the Auction House and select Multiple, or
    type /bbm there. Settings > Test mode lets you practise without orders.
 2. Click + Add, type a commodity name or Shift-click an item, then press
    Enter. Select a result on the right. Set your quantity per order and
@@ -91,7 +91,7 @@ pauses when several items stay in range. More units at the same price
 can still qualify. A manual refresh can bring forward a pending check
 when the auction house and budget allow it. Group and detail calls both
 use the search budget. Busy shows even short waits and Shared means
-the other buyer tab has an operation in progress.
+the other mode has an operation in progress.
 Missing or delayed replies never switch to a sequential sweep. Auto Refresh retries
 with a short backoff. If group requests are unavailable, the status and
 Logs show the failure. A single enabled commodity still uses direct searches.
@@ -112,7 +112,7 @@ during Checking price or Purchasing means your input has been received.
 
 Grouped scanning and price checks share
 a local allowance. Auto Refresh waits at 94 searches in 60 seconds, and manual
-refresh and verification wait at 99. This only counts this tab's calls.
+refresh and verification wait at 99. This only counts this mode's calls.
 Other addons and server delays can affect timing. Brief waits are normal.
 Blue indicates a busy auction house and red indicates a dropped request.
 
@@ -142,8 +142,8 @@ group and detail response times, candidates with no qualifying detail,
 manual inputs, server quote and confirm times, and wins and losses by item.
 The log is in memory and keeps the latest 100 attempts. W and L counts
 are per item since Clear. The movable panel stops recording when closed.
-Leave it open to resume when you return to this tab after a mailbox trip
-or tab switch. Recording pauses while away. Each tab remembers its own
+Leave it open to resume when you return to this mode after a mailbox trip
+or tab switch. Recording pauses while away. Each mode remembers its own
 panel. Closing it yourself stops recording until you open it again.
 The main price shows the server average if quoted, otherwise the plan.
 Over shows the excess for the entire order in copper. The summary

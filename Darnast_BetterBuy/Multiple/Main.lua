@@ -1,16 +1,13 @@
 local addon,bundle=...
 local B=bundle.Multiple
 local D,A=DarnastAddons,C_AuctionHouse
-local metadata=(C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
-local version=(metadata and metadata(addon,"Version")) or "2.2.3"
-local windowTitle="Better Buy Multiple v"..version:gsub("^[vV]","")
 local bus=CreateFrame("Frame")
-local db,p,tab,category,lib,prepared
+local db,p,category,prepared
 local item,offers,observed,listing,phase,deadline,order
 local offset,hOffset,results=0,0,{}
 local live,nextLive=false,0
 local requestedAt,blockedSince
-local redraw,updateHistory,refresh,open,bind
+local redraw,updateHistory,refresh,bind
 local edits={}
 local poll={times={},misses=0,slowUntil=0}
 local resultAt,searchMS,queryAt
@@ -1566,9 +1563,9 @@ local function build(ah)
     local mid=math.min(math.floor(w*.392)+30,w-left-226)
     local right=w-left-mid-32
     local x=left+16
-    p.search=D.edit(p,20,11,w-549,96,false)
+    bundle.modeBar(p,w,"Multiple")
     p.live=CreateFrame("CheckButton",nil,p,"UICheckButtonTemplate")
-    p.live:SetPoint("TOPLEFT",p,"TOPLEFT",w-520,-7)
+    p.live:SetPoint("TOPLEFT",p,"TOPLEFT",w-463,-7)
     p.live:SetScript("OnClick",function(t)
         if paused() then t:SetChecked(db.liveEnabled) return end
         db.liveEnabled=t:GetChecked() and true or false
@@ -1579,9 +1576,9 @@ local function build(ah)
         elseif scan.job=="cycle" and not scan.manual then scan.job=nil end
         redraw()
     end)
-    D.text(p,w-487,17,99,"Auto Refresh","GameFontNormal")
+    D.text(p,w-430,17,88,"Auto Refresh","GameFontNormal")
     p.health=CreateFrame("Frame",nil,p)
-    p.health:SetPoint("TOPLEFT",w-387,-11)
+    p.health:SetPoint("TOPLEFT",w-342,-11)
     p.health:SetSize(67,24)
     p.health.label=D.text(p.health,0,6,67,"","GameFontHighlightSmall","CENTER")
     p.health:EnableMouse(true)
@@ -1592,10 +1589,10 @@ local function build(ah)
     p.search:SetScript("OnTextChanged",function(_,user)
         if user then editSearch() end
     end)
-    p.searchButton=D.button(p,w-319,11,74,"Search",search)
-    p.refresh=D.button(p,w-241,11,78,"Refresh",refresh,"DarnastBBMRefresh")
-    D.button(p,w-159,11,76,"Settings",function() if category then Settings.OpenToCategory(category:GetID()) end end)
-    p.logs=D.button(p,w-79,11,67,"Logs",function()
+    p.searchButton=D.button(p,w-272,11,63,"Search",search)
+    p.refresh=D.button(p,w-207,11,70,"Refresh",refresh,"DarnastBBMRefresh")
+    D.button(p,w-135,11,72,"Settings",function() if category then Settings.OpenToCategory(category:GetID()) end end)
+    p.logs=D.button(p,w-61,11,51,"Logs",function()
         B.toggleLog(ah)
     end)
 
@@ -1719,81 +1716,9 @@ local function build(ah)
     installLookup()
 end
 
-local function position(ah)
-    if not tab or InCombatLockdown() then return end
-    local buyTab=_G.DarnastBetterBuyTab or _G.DarnastBetterBuyFallback or ah.BuyTab or (ah.Tabs and ah.Tabs[1])
-    local sell=ah.SellTab or (ah.Tabs and ah.Tabs[2])
-    tab:ClearAllPoints()
-    if buyTab and sell and sell~=buyTab then
-        tab:SetPoint("TOPLEFT",buyTab,"TOPRIGHT",3,0)
-        sell:ClearAllPoints()
-        sell:SetPoint("TOPLEFT",tab,"TOPRIGHT",3,0)
-    else
-        tab:SetPoint("TOPLEFT",ah,"BOTTOMLEFT",98,-2)
-    end
-end
-local function attach()
-    local ah=AuctionHouseFrame
-    if not ah or not D.open or not A then return end
-    if tab then position(ah) return end
-    build(ah)
-    -- Let Auctionator's tab library run its normal display-mode transitions.
-    -- A visible proxy beside Buy keeps the native tab IDs and ordering intact.
-    local l=LibStub and LibStub("LibAHTab-1-0",true)
-    if l and l.CreateTab and ah.Tabs and pcall(l.CreateTab,l,"DarnastBetterBuyMultiple",p,"Better Buy Multiple",windowTitle) then
-        lib=l
-        local proxy=l:GetButton("DarnastBetterBuyMultiple")
-        proxy:SetAlpha(0)
-        proxy:EnableMouse(false)
-        proxy:SetWidth(1)
-    end
-    -- Forever's display-mode template registers on its parent during OnLoad.
-    -- Isolate that registration so Better Buy Multiple cannot close itself when clicked.
-    local host=CreateFrame("Frame",nil,ah)
-    host.Tabs={}
-    host:SetSize(1,1)
-    host:SetPoint("TOPLEFT",ah,"BOTTOMLEFT",0,0)
-    host:EnableMouse(false)
-    local ok,b=pcall(CreateFrame,"Button","DarnastBetterBuyMultipleTab",host,"AuctionHouseFrameDisplayModeTabTemplate")
-    if not ok then b=CreateFrame("Button","DarnastBetterBuyMultipleFallback",host,"CharacterFrameTabButtonTemplate") end
-    tab=b
-    tab:SetText("Better Buy Multiple")
-    if PanelTemplates_TabResize then PanelTemplates_TabResize(tab,18,nil,137) end
-    position(ah)
-    tab:SetScript("OnClick",function()
-        if not shown() then open() end
-    end)
-    if PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(tab) end
-    p:HookScript("OnShow",function() if PanelTemplates_SelectTab then PanelTemplates_SelectTab(tab) end end)
-    p:HookScript("OnHide",function() if PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(tab) end end)
-    if not lib and ah.SetDisplayMode then
-        hooksecurefunc(ah,"SetDisplayMode",function() if p:IsShown() then p:Hide() end end)
-    end
-    for _,t in ipairs(ah.Tabs or {}) do
-        if t~=tab then
-            t:HookScript("OnClick",function(clicked)
-                if clicked~=tab and p:IsShown() then p:Hide() end
-            end)
-        end
-    end
-end
-open=function()
-    if not D.open then D.say("Visit the auction house to use Better Buy Multiple.") return end
-    if not tab then attach() end
-    if not tab then return end
-    if shown() then return end
-    if lib then lib:SetSelected("DarnastBetterBuyMultiple")
-    else
-        local ah=AuctionHouseFrame
-        if ah.SetDisplayMode then ah:SetDisplayMode({}) ah.displayMode=nil end
-        for _,t in ipairs(ah.Tabs or {}) do if PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(t) end end
-        if ah.SetTitle then ah:SetTitle(windowTitle) end
-        p:Show()
-    end
-end
 local function options(panel)
     D.text(panel,16,50,460,"Click a binding, then press a key or scroll over the button.")
-    D.text(panel,16,70,460,"Only active in Better Buy Multiple. Escape cancels a change.")
+    D.text(panel,16,70,460,"Only active in Multiple mode. Escape cancels a change.")
     local capture
     local buttons={}
     local function done()
@@ -1914,7 +1839,7 @@ local function options(panel)
     end)
     D.text(panel,16,440,465,"Bulk Sniping uses a different sound for 2+ eligible units.","GameFontHighlightSmall")
     toggle(12,454,"waitForReady","Wait for AH readiness before Buy",435)
-    D.text(panel,16,488,485,"Open Logs on the Better Buy Multiple tab to record real purchase timings.","GameFontHighlightSmall")
+    D.text(panel,16,488,485,"Open Logs in Multiple mode to record real purchase timings.","GameFontHighlightSmall")
     done()
 
     D.text(panel,16,503,485,"With 2+ items, Price trend estimates the change in median scan lows.","GameFontHighlightSmall")
@@ -1925,6 +1850,11 @@ local function options(panel)
 end
 local function init()
     if not B.prepareWatchlist() then return end
+    B.buildPage=function(ah)
+        if not p then build(ah) end
+        return p
+    end
+    B.orderPending=paused
     Darnast_BetterBuyWatchDB=Darnast_BetterBuyWatchDB or {caps={},logs={},buyKey="ALT-MOUSEWHEELDOWN",preview=false}
     db=Darnast_BetterBuyWatchDB
     B.keys(db)
@@ -1949,11 +1879,10 @@ local function init()
         if s=="log" then B.logWindow()
         elseif s=="clearlog" then B.clearLog()
         elseif s=="config" and category then Settings.OpenToCategory(category:GetID())
-        else open() end
+        else bundle.openMode("Multiple") end
     end
 
-    D.register(bus,"AUCTION_HOUSE_SHOW AUCTION_HOUSE_CLOSED PLAYER_REGEN_ENABLED PLAYER_REGEN_DISABLED")
-    if D.open then C_Timer.After(0,attach) end
+    D.register(bus,"AUCTION_HOUSE_CLOSED PLAYER_REGEN_ENABLED PLAYER_REGEN_DISABLED")
 end
 bus:RegisterEvent("PLAYER_LOGIN")
 local function handleEvent(_,e,arg,amount)
@@ -1999,17 +1928,10 @@ local function handleEvent(_,e,arg,amount)
     elseif e=="AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or e=="AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
         if phase=="group" then groupResults(e=="AUCTION_HOUSE_BROWSE_RESULTS_ADDED" and arg or nil)
         else matches() end
-    elseif e=="AUCTION_HOUSE_SHOW" then C_Timer.After(0, function()
-        if db.preview then
-            local ok,err=pcall(attach)
-            if not ok then B.trace("ERROR attach",err) D.say("Tab setup failed. See /bbm log.") end
-        else attach() end
-        C_Timer.After(0,function() if D.open and tab then position(AuctionHouseFrame) end end)
-    end)
     elseif e=="AUCTION_HOUSE_CLOSED" then
         if p then p:Hide() end
         bind()
-    elseif e=="PLAYER_REGEN_ENABLED" then bind() if D.open and tab then position(AuctionHouseFrame) end
+    elseif e=="PLAYER_REGEN_ENABLED" then bind()
     elseif e=="PLAYER_REGEN_DISABLED" and phase=="quote" then finish("Cancelled in combat.")
     elseif e=="PLAYER_LOGIN" then init() end
 end

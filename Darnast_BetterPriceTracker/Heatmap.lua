@@ -20,6 +20,11 @@ local function delta(v,buy)
     return shade..fmt("%+.1f",v)..(buy and "%" or "").."|r"
 end
 local function priceHint(a)
+    if a.study then
+        if a.tsm then return "Sync TSM and /reload. All four essences need prices from the same hour." end
+        if a.localData then return "Scan Air, Fire, Earth and Water in the same hour. Repeat at different times of day." end
+        return "Load hourly prices for all four essences and /reload. Only complete hours count."
+    end
     if a.tsm then return "Use /reload after each new TSM sync. Several reloads in the same hour count once." end
     if a.localData then return "One scan a day gives at most 7 prices a week. Scan this item at several different hours." end
     return "Load fresh hourly prices for this item and /reload. Repeated prices in the same hour count once."
@@ -40,7 +45,14 @@ local function describe(f,i)
         if c.n==0 then
             f.detail:SetText(title.."     /     No sales estimate     /     0 of 2 matching weeks")
             f.sub:SetText("Import estimates for this weekday and hour in two different weeks. A measured zero counts.")
-            f.extra:SetText("Local price scans cannot supply hourly sales estimates.")
+            f.extra:SetText(f.source.study and "This hour needs sales estimates for Air, Fire, Earth and Water."
+                or "Local price scans cannot supply hourly sales estimates.")
+        elseif f.source.study then
+            local diff=c.demand and ("    /    "..delta(c.demand,false).." vs typical hour") or ""
+            f.detail:SetText(fmt("%s    /    Median essence sales   %s%.2f units/h|r%s",title,gold,c.median,diff))
+            f.sub:SetText(c.n<2 and "1 of 2 matching weeks. Import this weekday and hour from another week for colour."
+                or fmt("%d matching weeks    /    Average %.2f units/h",c.n,c.mean))
+            f.extra:SetText("Each hour gives equal weight to estimated unit sales for Air, Fire, Earth and Water.")
         else
             local diff=c.demand and ("    /    "..delta(c.demand,false).." vs typical hour") or ""
             f.detail:SetText(fmt("%s    /    Median est. sales   %s%.1f units/h|r%s",title,gold,c.median,diff))
@@ -61,6 +73,14 @@ local function describe(f,i)
         f.extra:SetText(r.covered==0 and priceHint(f.source) or priceProgress(r))
         return
     end
+    if f.source.study then
+        f.detail:SetText(fmt("%s    /    Estimated value per cast %s vs weekly baseline",title,delta(100*c.price,true)))
+        f.sub:SetText(fmt("%d matching week%s   /   %d complete prices at this hour across days",
+            c.n,c.n==1 and "" or "s",c.sameHour))
+        f.extra:SetText(c.pooled and "Early estimate across days at this hour. Repeat weeks give this weekday more weight."
+            or "Each essence has equal weight. Lower values favour buyers and higher values favour sellers.")
+        return
+    end
     local q=c.supply and fmt(tsm and "Auctions %+.1f%%" or "Listed supply %+.1f%%",100*c.supply)
         or (tsm and "Auction count unknown" or "Supply unknown")
     f.detail:SetText(fmt("%s    /    %s %s vs weekly baseline    /    %s",title,tsm and "Min buyout" or "Ask",
@@ -76,7 +96,8 @@ local function reset(f)
     local r=f.result
     if f.mode=="demand" and r.covered==0 then
         f.detail:SetText(r.n==0 and "Waiting for hourly sales estimates" or "Waiting for the same weekday and hour in another week")
-        f.sub:SetText("Import hourly sales estimates and /reload. Local scans record listings and prices only.")
+        f.sub:SetText(f.source.study and "Import hourly sales estimates for Air, Fire, Earth and Water and /reload."
+            or "Import hourly sales estimates and /reload. Local scans record listings and prices only.")
         f.extra:SetText("Measured zero sales count. Missing estimates stay grey. Hover a square to check its progress.")
     elseif f.mode=="buy" and r.covered==0 then
         if r.n==0 then
@@ -178,11 +199,12 @@ function P.paintHeatmap(f,a,mode)
     local r=f.result
     f.mode=mode
     local buy=mode=="buy"
-    f.heading:SetText((a.tsm and "Buy   /   Minimum buyouts and auctions"
+    local studyHeading=a.study and (buy and "Buy   /   Estimated value per cast" or "Demand   /   Average essence sales per hour")
+    f.heading:SetText((studyHeading or a.tsm and "Buy   /   Minimum buyouts and auctions"
         or buy and "Buy   /   Asking price vs weekly baseline" or "Demand   /   Estimated units sold per hour").."   /   Realm time")
     f.count:SetText((r.covered>0 and fmt("%d readings   /   ",r.n) or "")..fmt("%d of 168 hours coloured",r.covered))
-    f.low:SetText(red..(a.tsm and "Higher buyouts" or buy and "Higher asks" or "Fewer sales").."|r")
-    f.high:SetText(green..(a.tsm and "Lower buyouts" or buy and "Lower asks" or "More sales").."|r")
+    f.low:SetText(red..(a.study and buy and "Higher value" or a.tsm and "Higher buyouts" or buy and "Higher asks" or "Fewer sales").."|r")
+    f.high:SetText(green..(a.study and buy and "Lower value" or a.tsm and "Lower buyouts" or buy and "Lower asks" or "More sales").."|r")
     local best=P.bestTimes(r,mode)
     local picks={}
     for j,label in ipairs(f.rank) do
@@ -193,7 +215,7 @@ function P.paintHeatmap(f,a,mode)
             label:SetPoint("CENTER",f.tiles[i],"CENTER",0,0)
             label:SetShown(not c.pooled)
             local name=c.pooled and fmt("%02d:00",(i-1)%24) or when(i)
-            local amount=buy and delta(c.price*100,true) or green..fmt("%g/h",c.median).."|r"
+            local amount=buy and delta(c.price*100,true) or green..fmt(a.study and "%.2f/h" or "%g/h",c.median).."|r"
             picks[j]=fmt("%s%d|r  %s  %s",gold,j,name,amount)
         else label:Hide() end
     end

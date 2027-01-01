@@ -15,7 +15,7 @@ end
 local function buildInfo()
     local version,build,_,toc
     if GetBuildInfo then version,build,_,toc=GetBuildInfo() end
-    return ("Better Buy 2.2.3   WoW %s (%s)   Interface %s"):format(tostring(version),tostring(build),tostring(toc))
+    return ("Better Buy 2.3.0   WoW %s (%s)   Interface %s"):format(tostring(version),tostring(build),tostring(toc))
 end
 function B.dump()
     return buildInfo().."\nTest mode "..(db.preview and "ON" or "OFF")..
@@ -261,7 +261,7 @@ local function makePanel()
         offset=math.max(0,math.min(size-visible,offset-delta))
         stats.dirty=true
     end)
-    D.text(f,15,14,282,"Better Buy v2.2.3  /  Purchase log","GameFontNormalLarge")
+    D.text(f,15,14,282,"Better Buy v2.3.0  /  Purchase log","GameFontNormalLarge")
     f.range=D.text(f,298,16,105,"",nil,"RIGHT")
     D.button(f,411,9,65,"Clear",function()
         local t=history[head]
@@ -307,7 +307,7 @@ local function makePanel()
     f.empty=D.text(f,16,215,532,"Waiting for your first purchase attempt.","GameFontHighlight","CENTER")
     D.fill(f,14,785,536,1,.5,.37,.19)
     D.text(f,14,794,536,"Times in ms   /   AH events shared   /   Planned and quoted totals in copper","GameFontNormal")
-    D.text(f,14,813,536,"Close to stop. Leave open to resume when you return to this tab.","GameFontHighlightSmall")
+    D.text(f,14,813,536,"Close to stop. Leave open to resume when you return to this mode.","GameFontHighlightSmall")
     return f
 end
 local resume

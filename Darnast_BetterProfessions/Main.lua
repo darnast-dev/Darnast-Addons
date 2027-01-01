@@ -223,8 +223,8 @@ local function options(panel)
         or "Closing either window, combat or switching to Better Buy cancels the check.")
     note(258,ru and "Пусто — нет проверки. Наведите на N/A, чтобы узнать причину."
         or "Blank means unchecked. Hover N/A for the reason and any missing reagent.")
-    note(278,ru and "Для цен на колбы откройте окно торговца и повторите проверку."
-        or "Visit a supply vendor to learn vial prices, then check again. No purchase needed.")
+    note(278,ru and "Для цен на нитки, краски и колбы откройте окно торговца и повторите проверку."
+        or "Visit a vendor for thread, dye and vial prices, then check again. No need to buy.")
     D.text(panel,16,311,470,ru and "Значения" or "Reading the rows","GameFontNormalLarge")
     note(338,ru and "Прибыль учитывает минимальный выход, комиссию 5% и все реагенты."
         or "Profit uses minimum yield, less 5% and all materials. Green gain, red loss.")

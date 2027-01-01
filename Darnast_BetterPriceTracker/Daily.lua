@@ -57,6 +57,15 @@ local function auctionatorDaily(id,stop)
     if result.n==0 then return result,"No completed Auctionator days for this item. Today's prices appear after the day ends." end
     return result,"Daily lows from your Auctionator scans. Missing days stay blank. Heatmaps and forecasts use separate hourly observations."
 end
+local function auctionatorStudy(stop)
+    -- Study requests only real essence IDs. Adapt the daily reader so all four
+    -- series use Auctionator's rawDay keys, never the import's UTC dates.
+    local items=setmetatable({},{__index=function(_,id) return id end})
+    local a=P.studyDaily({items=items,last=stop},stop-days+1,auctionatorDaily)
+    if not a then return nil,"Auctionator essence history is unavailable. Check for an Auctionator update." end
+    if a.n==0 then return a,"No completed Auctionator day has lows for all four essences. Missing days stay blank." end
+    return a,"Each estimate uses 3 times the average of all four Auctionator daily lows. Missing days stay blank."
+end
 
 -- Decode just the selected base item. A missing slot is a comma without
 -- digits. Every slot, including the newest day, has a trailing comma.
@@ -75,17 +84,19 @@ local function decode(row,last,first)
     return summarize(values)
 end
 
-local invalid="Check the daily price export in the Windows recorder, then /reload."
+local invalidExport="Check the daily price export in the Windows recorder, then /reload."
 function P.dailyFeed()
     local stop=floor(D.now()/86400)-1
     local src=P.db.source
-    if src~="auto" and src~="companion" then return nil,"Choose Auto or Imported in /bpt settings." end
+    if src~="auto" and src~="companion" then return nil,"Choose Windows recorder or Manual ZIP in /bpt settings." end
     if P.recorderStatus()=="pending" then return nil,"Use /reload to apply your new import market." end
     if src=="auto" and D.open and D.side and UnitFactionGroup and D.side~=UnitFactionGroup("player") then
-        return nil,"This Auction House differs from your faction market. Choose Imported to view faction prices."
+        return nil,"This Auction House differs from your faction market. Choose an import to view faction prices."
     end
-    local data=Darnast_BPTData or Darnast_BPTManual
+    local data=P.importData()
+    local invalid=P.manual and 'Check the ZIP market and replace Darnast_BPTManual.' or invalidExport
     if type(data)~="table" then
+        if P.manual then return nil,P.note or invalid,true end
         return nil,"Get the Windows recorder on CurseForge's Better Price Tracker page. After the first sync, restart WoW and enable Local Data.",true
     end
     if not P.imported then return nil,P.note or invalid end
@@ -93,24 +104,32 @@ function P.dailyFeed()
         or data.region.."-"..data.house~=P.marketKey then return nil,invalid end
     local daily=data.daily
     if daily==nil then
+        if P.manual then return nil,"No daily history in this ZIP. Download a fresh copy.",true end
         return nil,"Daily history requires Windows recorder 2.4.0 or later. Check Status and coverage in the tray.",true
     end
     if type(daily)~="table" or type(daily.items)~="table"
         or type(daily.last)~="number" or daily.last<0 or daily.last>stop or daily.last%1~=0 then
         return nil,invalid
     end
-    if daily.last<=stop-days then return nil,"Daily history is out of date. Check the recorder and /reload." end
+    if daily.last<=stop-days then return nil,P.manual and "Outdated ZIP. Replace Darnast_BPTManual and restart WoW." or "Daily history is out of date. Check the recorder and /reload." end
     return daily
 end
 local function loadDaily(id,stop)
     local daily,reason,waiting=P.dailyFeed()
     if not daily then return nil,reason,waiting end
-    if daily.items[id]==nil then return nil,"No daily prices for this item in the latest import. Try another listed item." end
-    local a=decode(daily.items[id],daily.last,stop-days+1)
-    if not a then return nil,invalid end
-    if daily.last<stop then
-        return a,"Daily import ends "..dayLabel(daily.last).." UTC. Check the recorder and /reload for newer days."
+    local a
+    if P.studyID and id==P.studyID then
+        a,reason=P.studyDaily(daily,stop-days+1,decode)
+        if not a then return nil,reason end
+    else
+        if daily.items[id]==nil then return nil,"No daily prices for this item in the latest import. Try another listed item." end
+        a=decode(daily.items[id],daily.last,stop-days+1)
     end
+    if not a then return nil,P.manual and "Invalid daily prices. Replace the manual ZIP." or invalidExport end
+    if daily.last<stop then
+        return a,"Daily import ends "..dayLabel(daily.last)..(P.manual and " UTC. Replace the ZIP to update." or " UTC. Check the recorder and /reload for newer days.")
+    end
+    if a.study then return a,"Each day uses 3 times the average of all four essence prices. Days with missing prices stay blank." end
     if a.n==0 then return a,"No prices were recorded for this item during the displayed period." end
     return a,"Each point is one day's market price. Missing days stay blank. Hourly history, heatmaps and forecasts are separate."
 end
@@ -128,8 +147,8 @@ local function inspect(plot)
     local v=plot.data.values
     local p,prior=v[day],v[day-1]
     local epoch=plot.data.auctionatorEpoch
-    local label=epoch and "Auctionator daily low" or "Daily market price"
-    local price=p and ("|cffffcf65"..label.."|r    "..D.money(p)) or "No daily price"
+    local label=plot.data.study and "Est. per cast" or epoch and "Auctionator daily low" or "Daily market price"
+    local price=p and ("|cffffcf65"..label.."|r    "..D.money(p)) or (plot.data.study and "Missing essence prices" or "No daily price")
     local change=p and prior and ("     /     %+.1f%% from previous day"):format(100*(p/prior-1)) or ""
     plot.readout:SetText(dayLabel(day,"!%a %d %b %Y",epoch)..(epoch and "" or " UTC").."     /     "..price..change)
 end
@@ -138,10 +157,10 @@ function P.makeDaily(parent,drop)
     local f=CreateFrame("Frame",nil,parent)
     f:SetSize(890,415)
     f:SetPoint("TOPLEFT",parent,"TOPLEFT",0,-142)
-    f.stats={}
+    f.stats,f.labels={},{}
     for i,title in ipairs({"Average across days","Lowest daily price","Highest daily price","Days with prices"}) do
         local x=25+(i-1)*211
-        D.text(f,x,12,203,title,"GameFontNormal","CENTER")
+        f.labels[i]=D.text(f,x,12,203,title,"GameFontNormal","CENTER")
         f.stats[i]=D.text(f,x,32,203,"","GameFontHighlight","CENTER")
         if i>1 then D.fill(f,x-4,14,1,32,.44,.34,.21) end
     end
@@ -176,17 +195,25 @@ end
 
 function P.paintDaily(f,window,id)
     local available=P.auctionatorDailyAvailable()
-    if f.dailySource~=P.db.source or not available then
-        f.dailySource=P.db.source
+    if f.dailySource~=(P.db.importChoice or P.db.source) or not available then
+        f.dailySource=P.db.importChoice or P.db.source
         f.useAuctionator=available and P.db.source=="local"
     end
     local epoch=f.useAuctionator and Auctionator.Constants.SCAN_DAY_0
     local stop=epoch and floor((time()-epoch)/86400)-1 or floor(D.now()/86400)-1
     local first=stop-days+1
     local a,note,waiting
-    if epoch then a,note=auctionatorDaily(id,stop) else a,note,waiting=loadDaily(id,stop) end
+    local study=P.studyID and id==P.studyID
+    if epoch and study then a,note=auctionatorStudy(stop)
+    elseif epoch then a,note=auctionatorDaily(id,stop)
+    else a,note,waiting=loadDaily(id,stop) end
     a=a or {values={},n=0}
     a.id,a.now,a.auctionatorEpoch=id,stop,epoch
+    a.study=study
+    if study then
+        window.study.view=a
+        window.studyCredit:SetText((epoch and "Auctionator daily lows" or "Daily prices by Umbral Market").."   /   Assumes equal odds   /   Before AH fees")
+    end
     local zone=epoch and "Auctionator days" or "UTC"
     f.title:SetText("Last 90 completed days   /   "..(epoch and "Auctionator daily lows" or "UTC"))
     f.switch:SetShown(available and P.db.source~="local")
@@ -194,12 +221,14 @@ function P.paintDaily(f,window,id)
     f.note=note
     window.note:SetText(note)
     window.market:SetText(epoch and (zone.."   /   "..Auctionator.State.CurrentRealm) or ("UTC   /   "..P.realm))
-    window.basis:SetText(epoch and "Auctionator   /   Daily low per unit" or "Umbral Market   /   Daily market price per unit")
+    window.basis:SetText(study and "Estimated value per cast   /   Before AH fees" or epoch and "Auctionator   /   Daily low per unit" or "Umbral Market   /   Daily market price per unit")
+    f.labels[2]:SetText(a.study and "Lowest daily estimate" or "Lowest daily price")
+    f.labels[3]:SetText(a.study and "Highest daily estimate" or "Highest daily price")
     window.age:SetText(a.latest and ("Latest daily price   /   "..dayLabel(a.latest,nil,epoch)..(epoch and "" or " UTC")) or "No daily price loaded")
     window.price:SetText(D.money(a.values[a.latest]))
     if epoch then
         for _,control in ipairs(window.marketLinks) do control:Hide() end
-        window.attribution:Show()
+        if not study then window.attribution:Show() end
     end
     window.attribution:SetText(epoch and "Data from Auctionator" or "Data by Umbral Market")
     window.salesCredit:Hide()
@@ -221,6 +250,7 @@ function P.paintDaily(f,window,id)
     plot.empty:SetText(a.n==0 and "No daily history available" or "")
     plot.syncHint:SetText(waiting and P.historyHint() or "")
     plot.default=a.n>0 and "Hover over a day to see its price and change from the previous day." or "Only completed days with a reported price appear here."
+    if a.study then plot.default="Hover a day for its estimated reward value and change from the previous day." end
     plot.readout:SetText(plot.default)
     f.range:SetText(dayLabel(first,nil,epoch).."   -   "..dayLabel(stop,nil,epoch).." "..zone)
 end
