@@ -53,7 +53,7 @@ Click an essence below Hourly history for its own chart.
 
 IN 2.7.0
 Manual snapshot without a desktop app
-https://recorder-for-better-price-tracker-by-darnast.vercel.app/#manual
+https://darnast.vercel.app/darnast-addons/better-price-tracker/recorder/#manual
 Choose your market and optionally an item ID for seven days of hourly
 history. Extract Darnast_BPTManual into _forever_\Interface\AddOns
 beside the main addon with WoW closed. Enable it, start WoW, select

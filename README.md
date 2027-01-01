@@ -1,6 +1,6 @@
 # Darnast’s Addons
 
-Auction house, crafting and gold tracking tools for **WoW Forever**. Choose an add-on below to install it from CurseForge or explore the Lua source here.
+[Darnast](https://darnast.vercel.app/) builds auction house, crafting and gold tracking tools for **WoW Forever**. Choose an add-on below to install it from CurseForge or explore the Lua source here.
 
 | Download on CurseForge | What it does | Source |
 | --- | --- | --- |
@@ -14,7 +14,9 @@ Auction house, crafting and gold tracking tools for **WoW Forever**. Choose an a
 | [My Last Sold on AH](https://www.curseforge.com/wow/addons/my-last-sold-on-ah) | Hold Shift, Alt or Ctrl to see your last sale per unit with coin icons. Choose the key in `/mlsah`. | [1.0.2](Darnast_MyLastSoldOnAH/) |
 | [Gold Session Tracker](https://www.curseforge.com/wow/addons/gold-session-tracker) | Track the change in your gold during a session. | [1.0.1](Darnast_GoldSessionTracker/) |
 
-**Better Price Tracker** offers a [manual market history ZIP](https://recorder-for-better-price-tracker-by-darnast.vercel.app/#manual) and a [Lua API for other addons](Darnast_BetterPriceTracker/API.md). It can use a separate [Windows recorder](https://github.com/darnast-dev/Better-Price-Tracker-Recorder) for hourly data while the game is closed. The recorder is optional and has its own MIT licence. [Setup and download verification](https://recorder-for-better-price-tracker-by-darnast.vercel.app/).
+Try the [Better Price Tracker Web App](https://darnast.vercel.app/web-apps/better-price-tracker/) to explore prices and share charts without opening WoW.
+
+**Better Price Tracker** offers a [manual market history ZIP](https://darnast.vercel.app/darnast-addons/better-price-tracker/recorder/#manual) and a [Lua API for other addons](Darnast_BetterPriceTracker/API.md). It can use a separate [Windows recorder](https://github.com/darnast-dev/Better-Price-Tracker-Recorder) for hourly data while the game is closed. The recorder is optional and has its own MIT licence. [Setup and download verification](https://darnast.vercel.app/darnast-addons/better-price-tracker/recorder/).
 
 **Simple ROI** requires [Auctionator](https://www.curseforge.com/wow/addons/auctionator). Install it separately.
 
